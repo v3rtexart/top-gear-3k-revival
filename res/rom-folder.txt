@@ -1,0 +1,11 @@
+YOUR ROM GOES HERE
+
+Put your own copy of Top Gear 3000 (USA) in this folder, or start
+tg3k-revival.exe and choose the file when it asks.
+
+  Type    .sfc or .smc, or a .zip with it inside; any file name works
+  Size    1,048,576 bytes unzipped (or 1,049,088 with a copier header)
+  SHA-1   058aadf1ee719cb9e0c7333e665797f990a6381d  (without a header)
+
+To check a file in PowerShell:
+  Get-FileHash -Algorithm SHA1 "your file.sfc"

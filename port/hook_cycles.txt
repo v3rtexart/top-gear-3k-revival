@@ -1,0 +1,13 @@
+Decompress_82FB70 146528
+ReadControllers_8386FB 6564
+SpriteAlloc_8AA25D 168
+SpritePair_8AA216 1168
+GridIndex_8AB909 304
+QueueByte_80899F 76
+FadeStep_86DFAE 216
+SlotShade_8AA32B 575
+Advance3_8AA37A 190
+SkipStrings_8AA4CF 326
+SlotBlink_8AB700 303
+Dsp4ReadList_818527 660
+TrackLookup_85CD78 566

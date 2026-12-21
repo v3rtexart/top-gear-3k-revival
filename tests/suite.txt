@@ -1,0 +1,7 @@
+# name script frames
+attract tests/attract.txt 20000
+menu12 tests/menu12.txt 8000
+menu13 tests/menu13.txt 8000
+menu14 tests/menu14.txt 8000
+menu15 tests/menu15.txt 8000
+race1 tests/race1.txt 8400

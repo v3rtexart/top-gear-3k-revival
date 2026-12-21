@@ -1,0 +1,5 @@
+# game-thread entry points: where a thread forked by $80:B7E7 starts running (return sites of its calls)
+80BF0F 0 0
+80BEBE 0 0
+808C22 0 0
+80E5FA 0 0

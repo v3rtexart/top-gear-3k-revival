@@ -1,0 +1,63 @@
+# Based on review/release_audit.md section 7.
+
+# --- game data: never commit ---
+/rom/*
+!/rom/README.md
+*.smc
+*.sfc
+*.swc
+*.fig
+*.zip
+*.7z
+*.sav
+*.srm
+saves/
+music.tmp
+
+# --- generated from the ROM ---
+/port/gen/tg3k_gen.c
+/port/gen/tg3k_gen.h
+
+# --- build outputs ---
+/build*/
+*.o
+*.obj
+*.a
+*.exe
+*.dll
+*.pdb
+/emu/tg3kemu
+/tools/ref/s9xref
+/ui_run
+CMakeCache.txt
+CMakeFiles/
+
+# --- run / profiling outputs (may contain ROM-derived dumps) ---
+/out/
+*.ppm
+*.bmp
+*.bin
+coverage.bin
+callcount.bin
+interp_prof.bin
+dyn*.txt
+!/data/profile/**
+
+# --- local settings, logs, captures ---
+tg3000.ini
+ui/ui_log.txt
+*.log
+/screens/
+/review/
+
+# --- Python caches ---
+__pycache__/
+*.pyc
+
+# --- editors / OS ---
+.vs/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

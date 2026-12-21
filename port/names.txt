@@ -1,0 +1,125 @@
+# Names used by tools/decomp.py when generating port/src.
+#   func <address> <name>                  routine name
+#   ram <WRAM index> <name> [8|16]         WRAM variable ($7E:xxxx index; $0000-$1FFF is also the low mirror)
+# Add names here as routines and variables are understood, then rerun tools/run_decomp.sh.
+
+# routines (names from the hand translations in port/tg3k_port.c, and from analysis)
+func 82FB70 Decompress
+func 8386FB ReadControllers
+func 8AA25D SpriteAlloc
+func 8AA216 SpritePair
+func 8AB909 GridIndex
+func 80899F QueueByte
+func 86DFAE FadeStep
+func 8AA32B SlotShade
+func 8AA37A Advance3
+func 8AA4CF SkipStrings
+func 8AB700 SlotBlink
+func 818527 Dsp4ReadList
+func 85CD78 TrackLookup
+func 8087E9 Random
+func 808373 WaitFrames
+func 8089DB MainLoop
+func 86E096 UploadSoundData
+func 8081CC LoadPpuRegisters
+
+# variables
+ram 000C pad1_held 16
+ram 000E pad1_new 16
+ram 0010 pad2_held 16
+ram 0012 pad2_new 16
+ram 0014 pad3_held 16
+ram 0016 pad3_new 16
+ram 0018 pad4_held 16
+ram 001A pad4_new 16
+ram 001C pad5_held 16
+ram 001E pad5_new 16
+ram 0024 frame_counter 16
+ram 0110 random_lo 16
+ram 0112 random_hi 16
+
+# --- batch 2 (from tools/funcinfo.py, ROM-stub experiments and reading the readable C) ---
+# boot / frame infrastructure
+func 8080E4 InstallInterruptVectors
+func 8081C8 LoadPpuRegistersL
+func 8083AD DmaToVram
+func 8083CB DmaToCgram
+func 80837D DecompressToVramL
+func 808381 DecompressToVram
+func 80FBA0 DecompressJ
+func 8087DF RandomL
+func 80F38D SetMode7ZoomScroll
+func 838644 ProcessVramQueue
+func 8386FF ReadJoypads
+func 8387C1 ReadMultitapBits
+func 86DFE1 SoundFrame
+func 86DFFB SoundSendCommands
+# race
+func 828428 RaceMain
+func 82841E RaceWaitFrames
+func 82AB9D RaceCountdown
+func 82AD12 SetSoundCommand
+func 82AD2C UpdateRacePositions
+func 829BC9 QueueSoundP1
+func 829BE5 QueueSoundP2
+func 828923 DrawRaceObjects
+func 82DFA9 BuildRoadSegments
+func 82DFAD BuildRoadSegmentsBody
+func 8189F5 Dsp4ApplyRamWrites
+func 82D934 Dsp4ProjectObject
+func 81F21E CheckCarCollisions
+func 81F252 ResolveCarCollision
+
+# interrupt trampolines (JML targets written by InstallInterruptVectors; the game swaps them per mode)
+ram 0001 nmi_vector 16
+ram 0005 irq_vector 16
+ram 0008 irq_callback 16
+# VRAM upload queue (ProcessVramQueue, run from NMI)
+ram 00FC vram_dma_budget 16
+ram 00FE vram_queue_read 16
+ram 0100 vram_queue_write 16
+# race state
+ram 0142 p1_position 16
+ram 0144 p2_position 16
+ram 0210 p1_speed 16
+ram 0233 p1_sound_cue 16
+ram 02E6 p2_sound_cue 16
+ram 03E0 fade_delta 16
+ram 03E2 debug_flags 16
+ram 045C brightness 8
+ram 047B track_index 16
+ram 047C game_flags 16
+ram 1E94 track_select_index 16
+ram 1E9E logic_frames 16
+ram 1ECE countdown_timer 16
+ram 1ED0 race_end_timer 16
+ram 1ED2 p1_shown_position 16
+ram 1ED4 p2_shown_position 16
+
+# --- batch 3: boot, interrupt handlers, game threads ---
+func 008002 Reset
+func 808807 NmiHandler
+func 8089B2 IrqHandler
+func 858377 RaceNmiHandler
+func 8595BD RaceIrqHandler
+func 838623 NmiHandler83
+func 839721 NmiHandler83b
+func 858AF2 NmiHandler85
+func 80BC9B IrqSwitchToThread2
+func 80E3F7 IrqHandler80E3F7
+func 80E48A IrqHandler80E48A
+func 838A26 IrqLine838A26
+func 838A84 IrqLine838A84
+func 838B8E IrqLine838B8E
+func 838BE3 IrqLine838BE3
+func 8587BA IrqLine8587BA
+func 8593A7 IrqLine8593A7
+func 859405 IrqLine859405
+func 85956B IrqLine85956B
+func 80B7E7 StartThread2
+func 80BF0F Thread2Entry_80BF0F
+func 80BEBE Thread2Entry_80BEBE
+func 808C22 Thread2Entry_808C22
+func 80E5FA Thread2Entry_80E5FA
+ram 0178 thread1_saved_sp 16
+ram 0278 thread2_saved_sp 16
