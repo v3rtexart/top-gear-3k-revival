@@ -12,10 +12,11 @@ translated to readable C, running on an SNES hardware layer written from scratch
 This repository is open source (GPL-3.0-or-later), **except the enhanced interface.**
 
 - **Open (in this repo):** the recomputed game, the SNES hardware layer (CPU, PPU, sound, DSP-4),
-  save states, the Windows front end, and the tools. Build it and you get the game with its
-  **original Super Nintendo display** — the same menus and race screen as the cartridge.
+  the Windows front end, and the tools. Build it and you get the game with its **original Super
+  Nintendo display** — the same menus and race screen as the cartridge — plus widescreen, save
+  states, auto-save, full screen, remappable controls and two game tweaks (see below).
 - **Closed (not in this repo):** the modern interface — the shader menus, redrawn per-planet
-  scenery, save/load screens, themes and HUD. It ships only inside the official release download,
+  scenery, save/load and settings screens, themes and HUD. It ships only inside the official release download,
   as a separate component that is **free to use with the game but not open source and not for
   redistribution.** See [`LICENSE-UI.txt`](https://github.com/v3rtexart/top-gear-3k-revival/releases)
   in the download.
@@ -46,8 +47,36 @@ download's `README.txt`.
 1. Unzip [w64devkit](https://github.com/skeeto/w64devkit) into `tools\w64devkit` (or put GCC on `PATH`).
 2. `build.bat` makes `build\tg3k-revival.exe`. `build.bat dist` makes a zip. No ROM is needed to build.
 
-Keyboard: arrows = d-pad, Z = B, X = A, A = Y, S = X, Q = L, W = R, Enter = Start, Right Shift =
-Select. Save your progress with the in-game PASSWORD (the enhanced build adds save states).
+## Controls and features of the open build
+
+| Key | |
+|---|---|
+| Arrows | d-pad |
+| Z, X, A, S | B, A, Y, X (in a race X accelerates and A fires a nitro) |
+| Q, W | L, R |
+| Enter, Right Shift | Start, Select |
+| 1-9 | choose a save slot |
+| F5 / F9 | save / load that slot |
+| F8 | load the auto-save (made each time you reach the workshop in a one-player championship) |
+| F7 | widescreen on / off; the view follows the window's shape |
+| F11 or Alt+Enter | full screen |
+| F1-F4 | window size |
+| - / + | volume |
+| Tab, P, M, Esc | fast forward (hold), pause, mute, quit |
+
+Xbox-style gamepads work. Messages such as "Saved in slot 1" appear in the window title.
+
+Everything is remembered in `tg3000.ini`, made next to the exe on the first run. Edit it while the
+game is closed for the rest:
+
+| Setting | |
+|---|---|
+| `autosave` | 1 on, 0 off |
+| `rivals` | rival speed: 0 relaxed, 1 normal, 2 fast, 3 ruthless |
+| `prize` | prize money: 0 = 50 %, 1 = 100 %, 2 = 150 %, 3 = 200 % |
+| `keys`, `pad`, `pad2` | 12 numbers for B, Y, Select, Start, Up, Down, Left, Right, A, X, L, R: Windows virtual-key codes, or XInput button numbers (16 = LT, 17 = RT, -1 = none) |
+
+Saves and settings use the same files as the release download, so you can move them between the two.
 
 ## Layout
 
@@ -55,7 +84,7 @@ Select. Save your progress with the in-game PASSWORD (the enhanced build adds sa
 |---|---|
 | `port/src` | the game in readable C, made by `tools/decomp.py` and checked routine by routine against the original |
 | `emu` | the SNES hardware layer: PPU, sound, DSP-4, save states, and a 65816 interpreter as a safety net |
-| `frontend` | Windows front end (`game_ui_stub.c` is the original-UI stand-in; the enhanced UI is the closed component) |
+| `frontend` | Windows front end (`features.c`: save states, settings, remapping, tweaks; `game_ui_stub.c`: stand-in for the closed interface) |
 | `tools` | disassembler, decompiler and test tools |
 
 ## Tests

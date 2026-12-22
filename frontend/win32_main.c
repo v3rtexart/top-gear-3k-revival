@@ -39,6 +39,7 @@
 #include <wchar.h>
 #include "../emu/snes.h"
 #include "game_ui.h"
+#include "features.h"
 
 extern int sdsp_take(s16 *dst, int max);
 extern int ui_read_pixels(u32 *px, int w, int h);
@@ -61,6 +62,7 @@ void trace_exec(u32 pc, Cpu *c) { (void)pc; (void)c; }
 static char ui_tmp_dir[MAX_PATH * 2];
 static void ui_tmp_cleanup(void) { extern void ui_unpack_cleanup(const char *); if (ui_tmp_dir[0]) ui_unpack_cleanup(ui_tmp_dir); }
 #endif
+#define APP "Top Gear 3K Revival"
 static HWND hwnd; static HDC hdc;
 static int scale = 3;
 #define WIDE_EXT 71                 /* 256 + 2*71 = 398 x 224: 16:9 with square pixels */
@@ -143,8 +145,8 @@ static u16 read_gamepad(void) {
     pad_buttons = w;
     pad_ext = w | (st.Gamepad.bLeftTrigger > 100 ? 1u << 16 : 0) | (st.Gamepad.bRightTrigger > 100 ? 1u << 17 : 0);
     for (int i = 0; i < 12; i++) {       /* pad -> SNES pad, by the bindings */
-        int c1 = gui_pad_code(i, 0), c2 = gui_pad_code(i, 1);
-        if ((c1 >= 0 && c1 < 18 && (pad_ext >> c1 & 1)) || (c2 >= 0 && c2 < 18 && (pad_ext >> c2 & 1))) b |= gui_bind_bit(i);   /* codes come from the ini */
+        int c1 = use_gl ? gui_pad_code(i, 0) : feat_pad(i, 0), c2 = use_gl ? gui_pad_code(i, 1) : feat_pad(i, 1);
+        if ((c1 >= 0 && c1 < 18 && (pad_ext >> c1 & 1)) || (c2 >= 0 && c2 < 18 && (pad_ext >> c2 & 1))) b |= feat_bit(i);   /* codes come from the ini */
     }
     return b;
 }
@@ -164,7 +166,7 @@ static int wide_on_fwd(void);
 #define WSTYLE (WS_OVERLAPPEDWINDOW)
 static void resize_window(void) {
     if (fullscreen) return;
-    RECT r = {0, 0, (use_gl ? (wide_on_fwd() ? 398 : 256) : FW) * scale, 224 * scale};
+    RECT r = {0, 0, (wide_on_fwd() ? 398 : 256) * scale, 224 * scale};
     if (use_gl) { r.right = (LONG)(224 * scale * (wide_on_fwd() ? 16.0 / 9.0 : 4.0 / 3.0)); }
     AdjustWindowRect(&r, WSTYLE, FALSE);
     int ww = r.right - r.left, wh = r.bottom - r.top;
@@ -241,7 +243,14 @@ static void present_gdi(void) {
     }
     RECT cr; GetClientRect(hwnd, &cr);
     HDC dc = GetDC(hwnd);
-    StretchDIBits(dc, 0, 0, cr.right, cr.bottom, 0, 0, FW, 224, bgra, &bmi, DIB_RGB_COLORS, SRCCOPY);
+    /* the largest picture of the right shape, centred; black around it */
+    int w = cr.right, h = cr.bottom, pw = w, ph = h;
+    if ((long long)w * 224 > (long long)h * FW) pw = (int)((long long)h * FW / 224); else ph = (int)((long long)w * 224 / FW);
+    if (wide_on_fwd() && w - pw < w / 100) pw = w;     /* the side width is a whole number of columns: no hairline bars */
+    int px = (w - pw) / 2, py = (h - ph) / 2;
+    if (px) { PatBlt(dc, 0, 0, px, h, BLACKNESS); PatBlt(dc, px + pw, 0, w - px - pw, h, BLACKNESS); }
+    if (py) { PatBlt(dc, 0, 0, w, py, BLACKNESS); PatBlt(dc, 0, py + ph, w, h - py - ph, BLACKNESS); }
+    StretchDIBits(dc, px, py, pw, ph, 0, 0, FW, 224, bgra, &bmi, DIB_RGB_COLORS, SRCCOPY);
     ReleaseDC(hwnd, dc);
 }
 
@@ -255,7 +264,7 @@ static char ini_path[MAX_PATH], save_dir[MAX_PATH];
 static int wide_on;
 static int wide_ext_now(void) {
     if (!wide_on) return 0;
-    if (!use_gl || !hwnd) return WIDE_EXT;
+    if (!hwnd || (!use_gl && (selftest_frames || playtest_frames))) return WIDE_EXT;
     RECT r; GetClientRect(hwnd, &r);
     if (r.right < 16 || r.bottom < 16) return ext_cur ? ext_cur : WIDE_EXT;       /* minimised */
     int e = (int)((224.0 * r.right / r.bottom - 256.0) / 2.0 + 0.999);
@@ -263,21 +272,35 @@ static int wide_ext_now(void) {
 }
 static int wide_on_fwd(void) { return wide_on; }
 static void set_wide(int on) { wide_on = on; ext_cur = wide_ext_now(); dsp4_wide_ext = ext_cur; }
-static int quick_load = 0;
+static int quick_load = 0, quick_save = 0;
 
 static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_CLOSE: case WM_DESTROY: ExitProcess(0); return 0;
     case WM_SYSKEYDOWN:
-        if (wp == VK_RETURN && (lp & (1 << 29))) { if (use_gl) gui_set("fullscreen", !fullscreen); else set_fullscreen(!fullscreen); return 0; }
+        if (wp == VK_RETURN && (lp & (1 << 29))) { if (use_gl) gui_set("fullscreen", !fullscreen); else { set_fullscreen(!fullscreen); feat_set("fullscreen", fullscreen); } return 0; }
         break;
     case WM_KEYDOWN: {
         int rep = (lp >> 30) & 1;
         if (!use_gl && wp == VK_ESCAPE) ExitProcess(0);
-        if (wp == VK_F11 && !rep) { if (use_gl) gui_set("fullscreen", !fullscreen); else set_fullscreen(!fullscreen); }
-        if (wp == VK_F7 && !rep) { if (use_gl) { gui_set("wide", wide_on ? 0 : 1); gui_toast(wide_on ? "WIDESCREEN ON" : "WIDESCREEN OFF"); } else { set_wide(!wide_on); resize_window(); } }
-        if (wp == 'P' && !use_gl) paused = !paused;
-        if (wp == 'M' && !rep) { muted = !muted; if (use_gl) gui_toast(muted ? "SOUND OFF" : "SOUND ON"); }
+        if (wp == VK_F11 && !rep) { if (use_gl) gui_set("fullscreen", !fullscreen); else { set_fullscreen(!fullscreen); feat_set("fullscreen", fullscreen); } }
+        if (wp == VK_F7 && !rep) { if (use_gl) { gui_set("wide", wide_on ? 0 : 1); gui_toast(wide_on ? "WIDESCREEN ON" : "WIDESCREEN OFF"); } else { set_wide(!wide_on); resize_window(); feat_set("wide", wide_on); feat_say(wide_on ? "Widescreen on" : "Widescreen off"); } }
+        if (wp == 'P' && !use_gl && !rep) { paused = !paused; feat_say(paused ? "Paused" : "Running"); }
+        if (wp == 'M' && !rep) { muted = !muted; if (use_gl) gui_toast(muted ? "SOUND OFF" : "SOUND ON"); else feat_say(muted ? "Sound off" : "Sound on"); }
+        if (!use_gl && !rep) {                          /* original display: messages go to the window title */
+            char m[48];
+            if ((wp >= '1' && wp <= '9') || (wp >= VK_NUMPAD1 && wp <= VK_NUMPAD9)) { slot = (int)(wp & 15); snprintf(m, sizeof m, "Slot %d", slot); feat_say(m); }
+            if (wp == VK_F5) quick_save = slot;
+            if (wp == VK_F9) quick_load = slot;
+            if (wp == VK_F8) quick_load = -1;           /* the auto-save */
+            if (wp >= VK_F1 && wp <= VK_F4) { scale = (int)(wp - VK_F1) + 1; feat_set("scale", scale); resize_window(); }
+        }
+        if (!use_gl && (wp == VK_OEM_MINUS || wp == VK_SUBTRACT || wp == VK_OEM_PLUS || wp == VK_ADD)) {
+            char m[48]; volume += wp == VK_OEM_MINUS || wp == VK_SUBTRACT ? -0.1f : 0.1f;
+            if (volume < 0.05f) volume = 0;
+            if (volume > 1) volume = 1;
+            feat_set("volume", volume); snprintf(m, sizeof m, "Volume %d%%", (int)(volume * 100 + 0.5f)); feat_say(m);
+        }
         if (use_gl && !rep) {
             char m[48];
             if (wp >= '1' && wp <= '9') { slot = (int)(wp - '0'); snprintf(m, sizeof m, "SLOT %d SELECTED", slot); gui_toast(m); }
@@ -302,7 +325,7 @@ static void pump(void) {
 
 static u16 read_pad(void) {          /* keyboard -> SNES pad, by the bindings (Settings > Controls) */
     u16 b = 0;
-    for (int i = 0; i < 12; i++) { int vk = gui_key_code(i); if (vk > 0 && down(vk)) b |= gui_bind_bit(i); }
+    for (int i = 0; i < 12; i++) { int vk = use_gl ? gui_key_code(i) : feat_key(i); if (vk > 0 && down(vk)) b |= feat_bit(i); }
     return b;
 }
 /* for the Controls screen: something held right now, or -1 */
@@ -397,6 +420,7 @@ static void on_frame(u64 fr) {
                 free(px);
             }
         }
+        if (!use_gl) { if (fr % 30 == 0) ppu_render_frame_w(fb, ext_cur); feat_frame(fb, FW); }       /* the auto-save gets played too */
         static s16 drop[2048]; while (sdsp_take(drop, 1024) > 0) {}
         S.joy_input[0] = pad;
         if (bad || (long)fr + 1 >= playtest_frames) ExitProcess(playtest_report(fr) ? 3 : 0);
@@ -406,7 +430,7 @@ static void on_frame(u64 fr) {
         if ((long)fr + 1 < selftest_frames) return;
         ppu_render_frame_w(fb, ext_cur); write_bmp(selftest_out); ExitProcess(0);
     }
-    if (use_gl && wide_on) { int e = wide_ext_now(); if (e != ext_cur) { ext_cur = e; dsp4_wide_ext = e; } }   /* window resized */
+    if (wide_on) { int e = wide_ext_now(); if (e != ext_cur) { ext_cur = e; dsp4_wide_ext = e; } }   /* window resized */
     ppu_render_frame_w(fb, ext_cur);
     int ff = down(VK_TAB);
     audio_pump(ff);
@@ -417,8 +441,14 @@ static void on_frame(u64 fr) {
         return;
     }
     present_gdi();
+    feat_frame(fb, FW);
     do {
         pump();
+        static char shown[128]; char want[128]; const char *m = feat_message();
+        snprintf(want, sizeof want, m ? APP " - %s" : APP, m);
+        if (strcmp(shown, want)) { strcpy(shown, want); SetWindowTextA(hwnd, want); }
+        if (quick_save) { int n = quick_save; quick_save = 0; feat_save(n, fb, FW); }
+        if (quick_load) { int n = quick_load; quick_load = 0; paused = 0; next_frame.QuadPart = 0; feat_load(n < 0 ? 0 : n, win_loop); }
         S.joy_input[0] = read_pad() | read_gamepad();
         if (ff && !paused) break;
         if (paused) { Sleep(15); next_frame.QuadPart = 0; } else pf_wait();
@@ -457,7 +487,6 @@ static int load_rom_w(const wchar_t *path) { return load_rom_file(_wfopen(path, 
    C against the wrong data. 1 MB and a checksum over every byte. */
 static u32 rom_byte_sum(void) { u32 s = 0; for (u32 i = 0; i < S.romsize; i++) s += S.rom[i]; return s & 0xFFFF; }
 static int rom_is_us(void) { return S.rom && is_us(S.rom, S.romsize); }
-#define APP "Top Gear 3K Revival"
 
 #ifdef TG_EMBED_ROM
 extern const u8 tg_embedded_rom[], tg_embedded_rom_end[];         /* build/rom_embed.S */
@@ -659,11 +688,18 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show) {
         volume = (float)gui_get("volume");
         set_wide(want_wide || gui_get("wide") > 0);
         if (want_wide) gui_set("wide", 1);
-    } else set_wide(want_wide);
+    } else {
+        if (!selftest_frames) {                  /* no enhanced interface: the port's own settings (features.c) */
+            feat_init(save_dir, ini_path);
+            scale = (int)feat_get("scale"); if (scale < 1 || scale > 8) scale = 3;
+            volume = (float)feat_get("volume"); if (!(volume >= 0 && volume <= 1)) volume = 1;
+        }
+        set_wide(want_wide || (!selftest_frames && feat_get("wide") > 0));
+    }
     resize_window();
     set_wide(wide_on);                           /* the side width follows the window's final size */
     if (!quiet) ShowWindow(hwnd, show); else if (playtest_ui) ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-    if (use_gl && gui_get("fullscreen") > 0) set_fullscreen(1);
+    if ((use_gl ? gui_get("fullscreen") : feat_get("fullscreen")) > 0) set_fullscreen(1);
     if (!quiet) { audio_init(); pad_init(); }
 
     /* default: generated C in charge (cycle-exact with the original).
@@ -674,6 +710,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show) {
     if (readable) { _putenv("RD=1"); _putenv("GEN=0"); }
     for (int i = 0; i < 0x20000; i++) S.wram[i] = 0x55;
     apu_reset(); dsp4_reset(); cpu_reset(&C);
+    if (!use_gl && !selftest_frames) feat_tweaks();
     frame_end_cb = on_frame;
     hooks_init();
     if (use_gl) gui_toast("ESC: MENU");
