@@ -24,6 +24,7 @@ uint16_t gui_bind_bit(int i) { return (i >= 0 && i < 12) ? BIT[i] : 0; }
 
 int gui_init(const char *ui_root, void *(*getproc)(const char *), const void *pf) { (void)ui_root; (void)getproc; (void)pf; return 0; }
 int gui_ok(void) { return 0; }
+const int gui_is_stub = 1;
 uint16_t gui_frame(const uint32_t *fb, int w) { (void)fb; (void)w; return 0; }
 
 double gui_get(const char *key) {

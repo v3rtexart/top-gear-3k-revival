@@ -42,6 +42,7 @@
 
 extern int sdsp_take(s16 *dst, int max);
 extern int ui_read_pixels(u32 *px, int w, int h);
+extern const int gui_is_stub;        /* 1 in the open build (game_ui_stub.c): original display, no shader UI */
 extern void sdsp_discard(void);
 
 extern void (*frame_end_cb)(u64);
@@ -648,10 +649,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show) {
     timeBeginPeriod(1);
     QueryPerformanceFrequency(&freq);
 
-    if (!selftest_frames && (!playtest_frames || playtest_ui) && !no_gl && gl_init()) {
+    if (!gui_is_stub && !selftest_frames && (!playtest_frames || playtest_ui) && !no_gl && gl_init()) {
         GuiPlatform pf = {pf_poll, pf_swap, pf_wait, pf_size, pf_apply, pf_quit, win_loop, save_dir, ini_path, pf_raw};
         use_gl = gui_init(ui_root, gl_getproc, &pf);
-        if (!use_gl && !quiet) MessageBoxA(hwnd, "The shader UI could not start (ui folder missing or OpenGL 3.3 unavailable).\nRunning without menus.", APP, MB_ICONWARNING);
+        if (!use_gl && !quiet && !gui_is_stub) MessageBoxA(hwnd, "The shader UI could not start (ui folder missing or OpenGL 3.3 unavailable).\nRunning without menus.", APP, MB_ICONWARNING);
     }
     if (use_gl) {
         scale = (int)gui_get("scale"); if (scale < 1) scale = 3;
