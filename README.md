@@ -7,6 +7,71 @@ translated to readable C, running on an SNES hardware layer written from scratch
 > everything is tested — the championship ending isn't confirmed yet, and it has only run on one PC.
 > Save often, and please report problems in Issues. Never attach a ROM or a save file.
 
+![The start window: Enhanced or Original](docs/images/start-window.png)
+
+**[Download the latest release](https://github.com/v3rtexart/top-gear-3k-revival/releases/latest)** (Windows 10 or later, 64-bit)
+
+## Original and Enhanced, side by side
+
+The same frame of the same race, in both looks. You can switch at any time.
+
+### Stages
+
+![MISK in both looks](docs/images/stage-misk.jpg)
+![KHINSM in both looks](docs/images/stage-khinsm.jpg)
+![ELARA in both looks](docs/images/stage-elara.jpg)
+![RHEA in both looks](docs/images/stage-rhea.jpg)
+
+<details>
+<summary>More stages</summary>
+
+![GREDHI in both looks](docs/images/stage-gredhi.jpg)
+![BRITES in both looks](docs/images/stage-brites.jpg)
+
+</details>
+
+### Menus
+
+![Title screen in both looks](docs/images/menu-title.jpg)
+![Track briefing in both looks](docs/images/menu-briefing.jpg)
+![Workshop in both looks](docs/images/menu-workshop.jpg)
+
+## Features
+
+**In both looks**
+
+- Widescreen: the race view gets wider, nothing is stretched
+- Save states: 9 slots, quick save and quick load
+- Auto-save at the workshop before every race of a one-player championship
+- Full screen, and window sizes from small to large
+- Keyboard and Xbox-style gamepads, with every button remappable
+- Rival speed: relaxed, normal, fast or ruthless
+- Prize money: 50 % to 200 %
+- Fast forward, mute and volume
+- Zipped ROMs work as they are
+
+**Enhanced look (release download)**
+
+- Redrawn title, driver setup, track briefing, workshop and results
+- Redrawn roads, ground and skies, matched to each planet's weather: lava, ice, neon nights, acid rain and more
+- A new race display with a speedometer, position, damage, energy and a clean track map
+- Three styles for the menus and the race display
+- Mix and match: menus, scenery and race display can each be enhanced or original
+
+![The three styles](docs/images/themes.jpg)
+
+**Extras in the release download (any look)**
+
+- A start window to choose the look and every setting before you play
+- Pause menu with a save screen that shows a picture of each slot
+- Music player for the game's own soundtrack
+- Screen filters: CRT, bloom, chroma
+- Desktop icon, and one-click setup through [RecompLauncher](https://recomplauncher.com)
+
+![The save screen](docs/images/save-states.jpg)
+
+**Known limits:** two-player and split-screen modes show the original screens and display.
+
 ## What is open here, and what is not
 
 This repository is open source (GPL-3.0-or-later), **except the enhanced interface.**
@@ -26,8 +91,8 @@ release download.
 
 ## Bring your own ROM
 
-No game graphics, sound or text are in this repository or its releases, and nothing runs without
-your own copy:
+Apart from the screenshots on this page, no game graphics, sound or text are in this repository or
+its releases, and nothing runs without your own copy:
 
 | | |
 |---|---|
@@ -100,7 +165,7 @@ content is in a package.
 
 ## Licence and notice
 
-The open parts are GPL-3.0-or-later; third-party parts are in [THIRD_PARTY.md](THIRD_PARTY.md). The
+The open parts are GPL-3.0-or-later (the screenshots in `docs/images` are not covered by it); third-party parts are in [THIRD_PARTY.md](THIRD_PARTY.md). The
 enhanced interface in the release download is a separate, closed component under its own terms
 (`LICENSE-UI.txt`). An unofficial, free fan project, not made or endorsed by Kemco, Gremlin
 Interactive, Nintendo or the BBC. All names belong to their owners. Do not ask for ROMs here.
