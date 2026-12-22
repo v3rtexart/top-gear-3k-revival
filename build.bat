@@ -31,10 +31,10 @@ for %%f in (port\src\bank_*.c) do (
 )
 echo [3/3] engine and front end...
 gcc -O2 -w -fno-strict-aliasing -mwindows -static -DTG_PUBLIC -s -I third_party -o build\tg3k-revival.exe ^
-  frontend/win32_main.c frontend/zip_rom.c frontend/features.c frontend/game_ui_stub.c ^
+  frontend/win32_main.c frontend/zip_rom.c frontend/features.c frontend/shortcut.c frontend/game_ui_stub.c ^
   emu/cpu.c emu/bus.c emu/apu.c emu/dsp4.c emu/ppu.c emu/sdsp.c emu/hooks.c emu/fiber.c emu/savestate.c emu/playtest.c ^
   port/tg3k_port.c port/gen/gen_rt.c port/gen/gen_none.c port/src/rd_rt.c port/src/rd_register.c ^
-  build/app_res.o @build/objs.txt -lopengl32 -lgdi32 -lwinmm -lcomdlg32 -lshell32 -lm || goto :fail
+  build/app_res.o @build/objs.txt -lopengl32 -lgdi32 -lwinmm -lcomdlg32 -lshell32 -lole32 -luuid -lm || goto :fail
 if /i "%MODE%"=="dist" call :package || goto :fail
 echo done: build\tg3k-revival.exe
 exit /b 0

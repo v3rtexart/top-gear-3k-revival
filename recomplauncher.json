@@ -1,0 +1,53 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Top Gear 3K Revival",
+  "repo": "v3rtexart/top-gear-3k-revival",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Top Gear 3000 (USA) ROM for the Super Nintendo (.sfc, .smc, or a .zip with it inside).",
+      "formats": [
+        { "type": "file", "extensions": ["sfc", "smc", "swc", "fig", "zip"] }
+      ]
+    }
+  ],
+  "start": {
+    "program": ["tg3k-revival.exe"],
+    "args": ["{input:game}"]
+  },
+  "config": [
+    { "format": "ini", "file": [{ "path": "{install}/tg3000.ini" }] }
+  ],
+  "settings": [
+    {
+      "id": "look",
+      "label": "Look",
+      "help": "Redrawn or original graphics and menus. Widescreen, save states and game options work in both.",
+      "choices": [
+        { "label": "Enhanced", "set": { "menus": "1", "scenery": "1", "hud": "1" } },
+        { "label": "Original", "set": { "menus": "0", "scenery": "0", "hud": "0" } }
+      ],
+      "defaults": { "menus": "1", "scenery": "1", "hud": "1" }
+    },
+    {
+      "id": "wide",
+      "label": "Widescreen",
+      "choices": [
+        { "label": "On", "set": { "wide": "1" } },
+        { "label": "Off", "set": { "wide": "0" } }
+      ],
+      "defaults": { "wide": "1" }
+    },
+    {
+      "id": "fullscreen",
+      "label": "Full Screen",
+      "choices": [
+        { "label": "Off", "set": { "fullscreen": "0" } },
+        { "label": "On", "set": { "fullscreen": "1" } }
+      ],
+      "defaults": { "fullscreen": "0" }
+    }
+  ],
+  "saves": ["{install}/saves", "{install}/tg3000.ini"]
+}

@@ -384,13 +384,23 @@ static void pf_wait(void) {
     audio_pump(1);
 }
 static void pf_size(int *w, int *h) { RECT r; GetClientRect(hwnd, &r); *w = r.right > 0 ? r.right : 1; *h = r.bottom > 0 ? r.bottom : 1; }
+static int in_launcher;                  /* the start window keeps its own size: display settings count when the game starts */
 static void pf_apply(const char *k) {
+    if (in_launcher && strcmp(k, "volume")) return;
     if (!strcmp(k, "wide")) { set_wide(gui_get("wide") > 0); resize_window(); }
     else if (!strcmp(k, "scale")) { scale = (int)gui_get("scale"); if (scale < 1) scale = 1; if (scale > 8) scale = 8; resize_window(); }
     else if (!strcmp(k, "fullscreen")) set_fullscreen(gui_get("fullscreen") > 0);
     else if (!strcmp(k, "volume")) volume = (float)gui_get("volume");
 }
 static void pf_quit(void) { ExitProcess(0); }
+static int pf_mouse(double *x, double *y) {
+    POINT p; RECT r; GetClientRect(hwnd, &r);
+    if (!GetCursorPos(&p) || WindowFromPoint(p) != hwnd || !ScreenToClient(hwnd, &p) || r.right < 1 || r.bottom < 1
+        || p.x < 0 || p.y < 0 || p.x >= r.right || p.y >= r.bottom) return -1;
+    *x = (double)p.x / r.right; *y = (double)p.y / r.bottom;
+    return GetForegroundWindow() == hwnd && (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000) ? 1 : 0;
+}
+static int pf_start(const char *what);
 static void win_loop(void) { for (;;) run_frame(); }
 
 /* called by the machine at the end of every emulated frame */
@@ -516,23 +526,30 @@ static int find_rom_in(const char *dir) {
     return 0;
 }
 
-/* first run: ask for the ROM, check it, keep a copy in dir\rom so it is asked only once */
-static int ask_for_rom(const char *dir) {
+/* a copy of the loaded ROM in dir\rom, so the player is asked only once */
+static void keep_rom(const char *dir) {
+    char p[MAX_PATH * 2]; snprintf(p, sizeof p, "%s\\rom", dir); CreateDirectoryA(p, NULL);
+    snprintf(p, sizeof p, "%s\\rom\\Top Gear 3000 (USA).sfc", dir);
+    if (GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES) return;
+    FILE *f = fopen(p, "wb"); if (f) { size_t w = fwrite(S.rom, 1, S.romsize, f); if (fclose(f) || w != S.romsize) remove(p); }
+}
+
+/* first run: ask for the ROM, check it and keep a copy */
+static int pick_rom(const char *dir, int intro) {        /* intro: explain first (the start window has done that already) */
     const char *msg = APP " does not include the game: it needs your own copy of Top Gear 3000 (USA) for the "
                       "Super Nintendo, as a ROM file (.sfc, .smc, or a .zip with it inside).\n\nPress OK to choose the file. "
                       "It is checked and copied to the rom folder, so you are only asked once.";
     for (;;) {
-        if (MessageBoxA(NULL, msg, APP, MB_ICONINFORMATION | MB_OKCANCEL) != IDOK) return 0;
+        if (intro && MessageBoxA(hwnd, msg, APP, MB_ICONINFORMATION | MB_OKCANCEL) != IDOK) return 0;
+        intro = 1;
         wchar_t file[MAX_PATH * 4] = L"";
-        OPENFILENAMEW o = {0}; o.lStructSize = sizeof o; o.lpstrFile = file; o.nMaxFile = MAX_PATH * 4;
+        OPENFILENAMEW o = {0}; o.lStructSize = sizeof o; o.hwndOwner = hwnd; o.lpstrFile = file; o.nMaxFile = MAX_PATH * 4;
         o.lpstrFilter = L"SNES ROM (*.sfc, *.smc, *.swc, *.fig, *.zip)\0*.sfc;*.smc;*.swc;*.fig;*.zip\0All files\0*.*\0";
         o.lpstrTitle = L"Choose your Top Gear 3000 (USA) ROM"; o.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
         if (!GetOpenFileNameW(&o)) return 0;
         int loaded = load_rom_w(file);
         if (loaded && rom_is_us()) {
-            char p[MAX_PATH * 2]; snprintf(p, sizeof p, "%s\\rom", dir); CreateDirectoryA(p, NULL);
-            snprintf(p, sizeof p, "%s\\rom\\Top Gear 3000 (USA).sfc", dir);
-            FILE *f = fopen(p, "wb"); if (f) { size_t w = fwrite(S.rom, 1, S.romsize, f); if (fclose(f) || w != S.romsize) remove(p); }
+            keep_rom(dir);
             return 1;
         }
         static char no[700];
@@ -544,6 +561,22 @@ static int ask_for_rom(const char *dir) {
                  loaded && S.romsize == 0x100000 ? "\n\nThis one has the right size, but other contents." : "");
         msg = no;
     }
+}
+
+static int ask_for_rom(const char *dir) { return pick_rom(dir, 1); }
+
+/* what the start window asks for (see GuiPlatform.start) */
+static int rom_ready; static char rom_dir[MAX_PATH];
+extern int shortcut_exists(void), shortcut_on_desktop(void);
+static int pf_start(const char *what) {
+#ifdef TG_EMBED_ROM
+    if (!strcmp(what, "rom")) return 2;
+#endif
+    if (!strcmp(what, "rom")) return rom_ready;
+    if (!strcmp(what, "choose_rom")) { if (pick_rom(rom_dir, 0)) rom_ready = 1; next_frame.QuadPart = 0; return rom_ready; }
+    if (!strcmp(what, "shortcut")) return shortcut_exists();
+    if (!strcmp(what, "make_shortcut")) return shortcut_on_desktop();
+    return 0;
 }
 
 /* can files be made in this folder? */
@@ -637,6 +670,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show) {
     }
 #endif
     int given = cmdline && *cmdline;
+    int can_launch = !given && !no_gl && !gui_is_stub && !quiet, rom_later = 0;
 #ifdef TG_EMBED_ROM
     if (!rom_ok) { rom_ok = load_embedded_rom(); given = 0; }
 #else
@@ -651,19 +685,27 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show) {
         if (found) rom_ok = 1;
         else if (quiet) { fprintf(stderr, "no usable Top Gear 3000 (USA) ROM found\n"); return 1; }
 #ifdef TG_PUBLIC
+        else if (can_launch) { (void)had; rom_later = 1; rom_ok = 0; }           /* the start window asks for it */
         else { (void)had; if (!ask_for_rom(data)) return 1; rom_ok = 1; }
 #else
         else if (!had) { if (!ask_for_rom(data)) return 1; rom_ok = 1; }      /* a developer build may run another ROM given by hand */
 #endif
     }
 #endif
-    if (!rom_ok || (given && !rom_is_us())) {
+    if (!rom_later && (!rom_ok || (given && !rom_is_us()))) {
         char msg[1200];
         snprintf(msg, sizeof msg, "This file is not the Top Gear 3000 (USA) ROM this port was made from:\n%s\n\n"
                  "This file: %u KB, checksum %04X. Other versions, hacks and bad dumps will not run correctly and may crash.\n\nRun it anyway?",
                  path, (unsigned)(S.romsize / 1024), (unsigned)rom_byte_sum());
         if (!rom_ok || MessageBoxA(NULL, msg, APP, MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2) != IDYES) return 1;
     }
+
+#if defined(TG_PUBLIC) && !defined(TG_EMBED_ROM)
+    if (!quiet && given && rom_is_us()) keep_rom(data);      /* started by a launcher: a shortcut straight to the exe then works too */
+#endif
+#if defined(TG_PUBLIC) || defined(TG_EMBED_ROM)
+    if (!quiet && !given && !can_launch) { extern void shortcut_offer(const char *); shortcut_offer(data); }
+#endif
 
     WNDCLASSA wc = {0};
     wc.style = CS_OWNDC; wc.lpfnWndProc = wndproc; wc.hInstance = inst; wc.lpszClassName = "TG3000";
@@ -679,9 +721,20 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show) {
     QueryPerformanceFrequency(&freq);
 
     if (!gui_is_stub && !selftest_frames && (!playtest_frames || playtest_ui) && !no_gl && gl_init()) {
-        GuiPlatform pf = {pf_poll, pf_swap, pf_wait, pf_size, pf_apply, pf_quit, win_loop, save_dir, ini_path, pf_raw};
+        GuiPlatform pf = {pf_poll, pf_swap, pf_wait, pf_size, pf_apply, pf_quit, win_loop, save_dir, ini_path, pf_raw, pf_mouse, pf_start};
         use_gl = gui_init(ui_root, gl_getproc, &pf);
         if (!use_gl && !quiet && !gui_is_stub) MessageBoxA(hwnd, "The shader UI could not start (ui folder missing or OpenGL 3.3 unavailable).\nRunning without menus.", APP, MB_ICONWARNING);
+    }
+    if (can_launch && !use_gl) { extern void shortcut_offer(const char *); shortcut_offer(data); }
+    if (rom_later && !use_gl) { if (!ask_for_rom(data)) return 1; rom_later = 0; }
+    /* the start window: look, display, game options, ROM. Skipped when a launcher passed the ROM or the
+       player switched it off (Shift held while starting brings it back) */
+    if (use_gl && can_launch && (rom_later || gui_get("launcher") > 0 || (GetAsyncKeyState(VK_SHIFT) & 0x8000))) {
+        rom_ready = !rom_later; snprintf(rom_dir, sizeof rom_dir, "%s", data);
+        in_launcher = 1; pad_init(); wide_on = 1; scale = 3; resize_window(); ShowWindow(hwnd, show); SetForegroundWindow(hwnd);
+        gui_launcher();
+        in_launcher = 0; next_frame.QuadPart = 0;
+        if (!rom_ready) { if (!ask_for_rom(data)) return 1; }        /* only if the start window itself failed */
     }
     if (use_gl) {
         scale = (int)gui_get("scale"); if (scale < 1) scale = 3;

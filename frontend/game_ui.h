@@ -20,6 +20,8 @@ typedef struct {
     const char *save_dir;
     const char *ini_path;
     int    (*raw_held)(int device);
+    int    (*mouse)(double *x, double *y);             /* pointer, 0..1 in the window; 1 = left button down, 0 up, -1 outside */
+    int    (*start)(const char *what);                 /* for the enhanced interface's start window */
 } GuiPlatform;
 
 int      gui_init(const char *ui_root, void *(*getproc)(const char *), const GuiPlatform *pf);
@@ -29,6 +31,7 @@ void     gui_set(const char *key, double v);
 const char *gui_gets(const char *key);
 void     gui_sets(const char *key, const char *v);
 void     gui_toast(const char *msg);
+int      gui_launcher(void);
 int      gui_ok(void);
 int      gui_save_slot(int n);
 void     gui_load_slot(int n);

@@ -15,7 +15,7 @@ This repository is open source (GPL-3.0-or-later), **except the enhanced interfa
   the Windows front end, and the tools. Build it and you get the game with its **original Super
   Nintendo display** — the same menus and race screen as the cartridge — plus widescreen, save
   states, auto-save, full screen, remappable controls and two game tweaks (see below).
-- **Closed (not in this repo):** the modern interface — the shader menus, redrawn per-planet
+- **Closed (not in this repo):** the modern interface — the start window, shader menus, redrawn per-planet
   scenery, save/load and settings screens, themes and HUD. It ships only inside the official release download,
   as a separate component that is **free to use with the game but not open source and not for
   redistribution.** See [`LICENSE-UI.txt`](https://github.com/v3rtexart/top-gear-3k-revival/releases)
@@ -39,8 +39,13 @@ A `.sfc`, `.smc`, or a `.zip` with the ROM inside all work.
 
 ## Play (release download)
 
-Unzip a release, run `tg3k-revival.exe`, choose your ROM once. Controls and settings are in the
-download's `README.txt`.
+Unzip a release and run `tg3k-revival.exe`. The start window opens: pick **Enhanced** (redrawn
+graphics and menus) or **Original** (the Super Nintendo ones), press Play and choose your ROM once.
+Widescreen, save states, auto-save, controls and the game options work in both looks, and you can
+switch any time. More in the download's `README.txt`.
+
+The download also carries a `recomplauncher.json`, so [RecompLauncher](https://recomplauncher.com)
+can ask for the ROM and start the game for you.
 
 ## Build (this repo, original-UI version)
 
@@ -84,7 +89,7 @@ Saves and settings use the same files as the release download, so you can move t
 |---|---|
 | `port/src` | the game in readable C, made by `tools/decomp.py` and checked routine by routine against the original |
 | `emu` | the SNES hardware layer: PPU, sound, DSP-4, save states, and a 65816 interpreter as a safety net |
-| `frontend` | Windows front end (`features.c`: save states, settings, remapping, tweaks; `game_ui_stub.c`: stand-in for the closed interface) |
+| `frontend` | Windows front end (`features.c`: save states, settings, remapping, tweaks; `shortcut.c`: the desktop icon; `game_ui_stub.c`: stand-in for the closed interface) |
 | `tools` | disassembler, decompiler and test tools |
 
 ## Tests
