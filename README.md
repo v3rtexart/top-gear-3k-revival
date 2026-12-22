@@ -66,7 +66,7 @@ The same frame of the same race, in both looks. You can switch at any time.
 - Pause menu with a save screen that shows a picture of each slot
 - Music player for the game's own soundtrack
 - Screen filters: CRT, bloom, chroma
-- Desktop icon, and one-click setup through [RecompLauncher](https://recomplauncher.com)
+- Desktop icon
 
 ![The save screen](docs/images/save-states.jpg)
 
