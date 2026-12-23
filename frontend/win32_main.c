@@ -41,8 +41,9 @@
 #include "game_ui.h"
 #include "features.h"
 #include "achieve.h"
+#include "cheats.h"
 #include "../third_party/rl_achievements/include/rl_achievements.h"
-#define TG_VERSION "0.9.2"
+#define TG_VERSION "0.9.3"
 
 extern int sdsp_take(s16 *dst, int max);
 extern int ui_read_pixels(u32 *px, int w, int h);
@@ -122,6 +123,7 @@ static void audio_pump(int discard) {
 /* ---------------- gamepad: XInput, loaded at runtime ---------------- */
 typedef DWORD (WINAPI *XInputGetState_t)(DWORD, XINPUT_STATE *);
 static XInputGetState_t xget;
+static int pad_rx, pad_ry;                                               /* the first pad's right stick: the cheat keys */
 static WORD pad_buttons; static int pad_used; static unsigned pad_ext;   /* the first pad, for the menus. pad_ext: buttons + triggers as bits 16, 17 */
 extern int pads_present;                                                 /* emu/bus.c: which controllers the game sees */
 static u16 pad_snes[4]; static int pad_count;                            /* the connected pads, in order */
@@ -131,7 +133,7 @@ static void pad_init(void) {
 }
 static void read_gamepads(void) {
     static int on[4]; static DWORD next_try[4]; static WORD last_w[4];
-    pad_buttons = 0; pad_ext = 0; pad_count = 0;
+    pad_buttons = 0; pad_ext = 0; pad_count = 0; pad_rx = pad_ry = 0;
     if (!xget) return;
     for (int p = 0; p < 4; p++) {
         XINPUT_STATE st;
@@ -150,7 +152,7 @@ static void read_gamepads(void) {
             int c1 = use_gl ? gui_pad_code(i, 0) : feat_pad(i, 0), c2 = use_gl ? gui_pad_code(i, 1) : feat_pad(i, 1);
             if ((c1 >= 0 && c1 < 18 && (ext >> c1 & 1)) || (c2 >= 0 && c2 < 18 && (ext >> c2 & 1))) b |= feat_bit(i);   /* codes come from the ini */
         }
-        if (!pad_count) { pad_buttons = w; pad_ext = ext; }
+        if (!pad_count) { pad_buttons = w; pad_ext = ext; pad_rx = st.Gamepad.sThumbRX; pad_ry = st.Gamepad.sThumbRY; }
         pad_snes[pad_count++] = b;
     }
 }
@@ -442,6 +444,22 @@ static int pf_mouse(double *x, double *y) {
 static int pf_start(const char *what);
 static void win_loop(void) { for (;;) run_frame(); }
 
+/* setting cheat_keys: N (right stick up) a nitro more, E (down) full energy, R held (left) rewind. A letter that
+   is one of the game's buttons stays that. Returns 1 while rewind is held. */
+static int cheat_key(int vk) {
+    for (int i = 0; i < 12; i++) if ((use_gl ? gui_key_code(i) : feat_key(i)) == vk) return 0;
+    return down(vk);
+}
+static int cheat_keys(void) {
+    static int was_n = 1, was_e = 1;
+    if (ach_setting("cheat_keys") <= 0) { was_n = was_e = 1; return 0; }
+    int away = abs(pad_rx) > abs(pad_ry), n = cheat_key('N') || (!away && pad_ry > 20000), e = cheat_key('E') || (!away && pad_ry < -20000);
+    if (n && !was_n) cheat_do("nitro");
+    if (e && !was_e) cheat_do("energy");
+    was_n = n; was_e = e;
+    return cheat_key('R') || (away && pad_rx < -20000);
+}
+
 /* called by the machine at the end of every emulated frame */
 static long test_save_at = -1; static char test_save_path[MAX_PATH], test_load_path[MAX_PATH];
 static int save_wait;
@@ -450,7 +468,7 @@ static void on_frame(u64 fr) {
     if (test_load_path[0]) { char p[MAX_PATH]; strcpy(p, test_load_path); test_load_path[0] = 0;
         if (!state_load(p, win_loop)) { fprintf(stderr, "load failed: %s\n", p); ExitProcess(2); } }
     if ((long)fr == test_save_at) state_request_save(test_save_path, NULL);
-    if (!selftest_frames) ach_frame();
+    if (!selftest_frames) { cheat_frame(ach_setting); ach_frame(); }
     if (playtest_frames) {               /* --playtest: the automatic player, unthrottled */
         extern void playtest_open(const char *); extern u16 playtest_pad(u64); extern int playtest_watch(u64), playtest_report(u64);
         static int opened; if (!opened) { opened = 1; playtest_open(playtest_log); }
@@ -483,11 +501,14 @@ static void on_frame(u64 fr) {
     if (wide_on) { int e = wide_ext_now(); if (e != ext_cur) { ext_cur = e; dsp4_wide_ext = e; } }   /* window resized */
     ppu_render_frame_w(fb, ext_cur);
     int ff = down(VK_TAB);
-    audio_pump(ff);
+    audio_pump(ff || rewind_on());
     if (use_gl) {
         if (quick_load) { int n = quick_load; quick_load = 0; gui_load_slot(n); }
         S.joy_input[0] = gui_frame(fb, FW);
         if (!ff) pf_wait();
+        int back = cheat_keys();
+        if (rewind_on()) pf_wait();
+        rewind_frame(ach_setting("cheat_keys") > 0, back, win_loop);        /* does not return when it goes back */
         return;
     }
     present_gdi();
@@ -503,6 +524,9 @@ static void on_frame(u64 fr) {
         if (ff && !paused) break;
         if (paused) { Sleep(15); next_frame.QuadPart = 0; } else pf_wait();
     } while (paused);
+    int back = cheat_keys();
+    if (rewind_on()) pf_wait();
+    rewind_frame(ach_setting("cheat_keys") > 0, back, win_loop);
 }
 
 static int is_us(const u8 *p, size_t n) {

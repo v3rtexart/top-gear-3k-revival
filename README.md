@@ -56,6 +56,7 @@ Split-screen championship for two, and VS on its own tracks for up to four. Ever
 - Keyboard and Xbox-style gamepads, with every button remappable
 - Rival speed: relaxed, normal, fast or ruthless
 - Prize money: 50 % to 200 %
+- Cheats: no damage, unlimited energy and nitro, and rewind for one player. A championship with cheats earns no achievements
 - Fast forward, mute and volume
 - Zipped ROMs work as they are
 
@@ -77,11 +78,14 @@ Split-screen championship for two, and VS on its own tracks for up to four. Ever
 
 - A start window to choose the look and every setting before you play
 - Pause menu with a save screen that shows a picture of each slot
+- Cheats page: also adds credits and fits any part at any tier
 - Music player for the game's own soundtrack
 - Screen filters: CRT, bloom, chroma
 - Desktop icon
 
 ![The save screen](docs/images/save-states.jpg)
+
+![The cheats page](docs/images/cheats.jpg)
 
 **Known limits:** the VS menus and results, and the two-player name and controls screens, still have the original look.
 
@@ -157,6 +161,8 @@ game is closed for the rest:
 | `autosave` | 1 on, 0 off |
 | `rivals` | rival speed: 0 relaxed, 1 normal, 2 fast, 3 ruthless |
 | `prize` | prize money: 0 = 50 %, 1 = 100 %, 2 = 150 %, 3 = 200 % |
+| `cheat_damage`, `cheat_energy`, `cheat_nitro` | 1 = no damage, unlimited energy, unlimited nitro |
+| `cheat_keys` | 1 = in a race: hold R to rewind (one player), N one nitro more, E full energy; on a gamepad the right stick left, up, down |
 | `keys`, `pad`, `pad2` | 12 numbers for B, Y, Select, Start, Up, Down, Left, Right, A, X, L, R: Windows virtual-key codes, or XInput button numbers (16 = LT, 17 = RT, -1 = none) |
 
 Saves and settings use the same files as the release download, so you can move them between the two.
@@ -167,7 +173,7 @@ Saves and settings use the same files as the release download, so you can move t
 |---|---|
 | `port/src` | the game in readable C, made by `tools/decomp.py` and checked routine by routine against the original |
 | `emu` | the SNES hardware layer: PPU, sound, DSP-4, save states, and a 65816 interpreter as a safety net |
-| `frontend` | Windows front end (`features.c`: save states, settings, remapping, tweaks; `achieve.c`: achievements, listed in `achievements.json`; `shortcut.c`: the desktop icon; `game_ui_stub.c`: stand-in for the closed interface) |
+| `frontend` | Windows front end (`features.c`: save states, settings, remapping, tweaks; `achieve.c`: achievements, listed in `achievements.json`; `cheats.c`: cheats and rewind; `shortcut.c`: the desktop icon; `game_ui_stub.c`: stand-in for the closed interface) |
 | `tools` | disassembler, decompiler and test tools |
 
 ## Tests

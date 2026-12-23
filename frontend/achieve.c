@@ -40,7 +40,7 @@ const AchDef ach_def[ACH_N] = {
 };
 
 typedef struct {
-    char magic[4]; u8 size, known, begun, diff, min_rivals, last_system, in_race, after_race, boosted, damaged, planet, spare;
+    char magic[4]; u8 size, known, begun, diff, min_rivals, last_system, in_race, after_race, boosted, damaged, planet, cheated;
     u8 won[8];
 } Run;
 static Run run;
@@ -88,6 +88,7 @@ int ach_race_number(int *of) {
 }
 
 static void earn(int i) {
+    if (run.cheated) return;
     rl_ach_event(ach_def[i].event);                  /* every time: one had as Casual can still become Ranked */
     if (life.earned >> i & 1) return;
     life.earned |= 1u << i; keep();
@@ -118,12 +119,18 @@ void ach_init(const char *dir, const char *version, double (*get)(const char *),
 void ach_loading(int slot) {                          /* going back to a save of one's own choice is Casual; CONTINUE is not */
     if (slot) rl_ach_casual("save_state"); else rl_ach_save_loaded();
 }
+void ach_cheated(void) {                              /* a cheat was used: nothing more to earn until the next championship */
+    if (run.cheated) return;
+    run.cheated = 1; rl_ach_casual("cheats");
+    if (say) say("CHEATS: NO ACHIEVEMENTS IN THIS CHAMPIONSHIP");
+}
+int ach_is_cheated(void) { return run.cheated; }
 void ach_idle(void) { rl_ach_frame(); }
 
 static void race_done(void) {
     int place = (s16)w16(0x3A8), d = run.diff, p = run.planet, at = stop_of(d, p), n = stops(d);
     run.after_race = 0;
-    if (place < 0 || at < 0) return;                  /* not qualified: no place that counts */
+    if (place < 0 || at < 0 || run.cheated) return;                  /* not qualified: no place that counts */
     earn(A_FINISH);
     if (place <= 2) earn(A_PODIUM);
     if (place) return;
@@ -160,7 +167,7 @@ void ach_frame(void) {
         if (!run.in_race) {
             if (run.after_race) race_done();
             int at = stop_of(d, planet), riv = setting ? (int)setting("rivals") : 1;
-            if (at == 0) { new_run(); run.begun = 1; }
+            if (at == 0) { int c = run.cheated; new_run(); run.begun = 1; run.cheated = (u8)c; }
             run.in_race = 1; run.boosted = run.damaged = 0; run.planet = (u8)planet; run.diff = (u8)d; run.last_system = (u8)system_of(planet);
             if (riv < run.min_rivals) run.min_rivals = (u8)(riv < 0 ? 0 : riv);
             if (!casual_sent && setting && (riv < 1 || setting("prize") > 1)) { casual_sent = 1; rl_ach_casual("easier_settings"); }

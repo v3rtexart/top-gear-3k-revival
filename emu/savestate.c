@@ -168,11 +168,30 @@ void state_request_save(const char *path, const u32 *thumb) {
     pend_thumb_ok = thumb != NULL; if (thumb) memcpy(pend_thumb, thumb, sizeof pend_thumb);
     state_last_result = -1; state_pending = 1;
 }
+/* The same, into memory (rewind): state_request_mem(b, n) fills b[0..n) at the next safe point; n =
+   state_mem_size(), the rest is zeros. state_load_mem is state_load for such a copy. */
+u32 snap_pc;                                             /* where the last copy was taken (tests) */
+static u8 *mem_dst; static size_t mem_max;
+size_t state_mem_size(void) { return state_size(); }
+int state_request_mem(u8 *b, size_t n) { if (state_pending) return 0; mem_dst = b; mem_max = n; state_pending = 2; return 1; }
+static void resume(void (*loop)(void));
+int state_load_mem(const u8 *b, size_t n, void (*loop)(void)) {
+    buf = (u8 *)b; bsize = n; bpos = 0; writing = 0; all_regions(); buf = NULL;
+    state_pending = 0;
+    resume(loop); return 0;
+}
 void state_safe_point(u32 pc) {     /* pc: the block about to run, or ~0 when C.pc is already exact */
     if (!state_pending) return;
     extern int rd_sandbox; if (rd_sandbox) return;
     state_pending = 0;
     if (pc != ~0u) { C.pc = pc & 0xFFFF; C.pb = pc >> 16; }
+    if (mem_dst) {
+        snap_pc = pc;
+        u8 *d = mem_dst; mem_dst = NULL;
+        buf = d; bsize = mem_max; bpos = 0; writing = 1; all_regions(); buf = NULL;
+        if (bpos < mem_max) memset(d + bpos, 0, mem_max - bpos);
+        return;
+    }
     state_last_result = state_save(pend_path, pend_thumb_ok ? pend_thumb : NULL);
 }
 
@@ -218,6 +237,14 @@ int state_load(const char *path, void (*loop)(void)) {
     writing = 0; all_regions(); free(buf); buf = NULL;
     if (legacy_dsp4) { legacy_dsp4 = 0; dsp4_reset_legacy(); }   /* version 1: the chip starts from reset */
     if (state_patch) { void (*f)(void) = state_patch; state_patch = NULL; f(); }   /* the caller alters the restored machine */
+    resume(loop); return 0;
+}
+/* the machine has just been restored: run it. Does not return. */
+static void resume(void (*loop)(void)) {
+    /* "this frame was drawn wide" is a frame number outside the state: going back in time it must not lie ahead */
+    extern u64 dsp4_wide_frame, dsp4_split_frame;
+    if (dsp4_wide_frame != ~0ull && dsp4_wide_frame > S.frame) dsp4_wide_frame = S.frame;
+    if (dsp4_split_frame != ~0ull && dsp4_split_frame > S.frame) dsp4_split_frame = ~0ull;
     sdsp_discard();
     hooks_reset_runtime();
     rd_threads_reset();

@@ -88,7 +88,7 @@ static int old_sum(u32 want) {
 
 /* call once, with the ROM loaded and after the machine's reset (which takes the ROM's checksum) */
 void feat_init(const char *save_dir, const char *ini_path) {
-    static const char *const def[][2] = {{"wide", "0"}, {"scale", "3"}, {"fullscreen", "0"}, {"volume", "1"}, {"autosave", "1"}, {"rivals", "1"}, {"prize", "1"}, {"players", "0"}};
+    static const char *const def[][2] = {{"wide", "0"}, {"scale", "3"}, {"fullscreen", "0"}, {"volume", "1"}, {"autosave", "1"}, {"rivals", "1"}, {"prize", "1"}, {"players", "0"}, {"cheat_damage", "0"}, {"cheat_energy", "0"}, {"cheat_nitro", "0"}, {"cheat_keys", "0"}};
     snprintf(ini, sizeof ini, "%s", ini_path); snprintf(saves, sizeof saves, "%s", save_dir);
     for (size_t i = 0; i < sizeof def / sizeof *def; i++) put(def[i][0], def[i][1]);
     FILE *f = fopen(ini, "r"); char l[300]; int had = f != NULL, first = 1;

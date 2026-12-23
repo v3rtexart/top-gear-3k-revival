@@ -40,7 +40,7 @@ for %%f in (third_party\rl_achievements\src\*.c third_party\rl_achievements\thir
 )
 if not exist build\cJSON.o gcc -O2 -w -c third_party/cJSON.c -o build/cJSON.o || goto :fail
 gcc -O2 -w -fno-strict-aliasing -mwindows -static -DTG_PUBLIC -s -I third_party -o build\tg3k-revival.exe ^
-  frontend/win32_main.c frontend/zip_rom.c frontend/features.c frontend/achieve.c frontend/shortcut.c frontend/game_ui_stub.c ^
+  frontend/win32_main.c frontend/zip_rom.c frontend/features.c frontend/achieve.c frontend/cheats.c frontend/shortcut.c frontend/game_ui_stub.c ^
   emu/cpu.c emu/bus.c emu/apu.c emu/dsp4.c emu/ppu.c emu/sdsp.c emu/hooks.c emu/fiber.c emu/savestate.c emu/playtest.c ^
   port/tg3k_port.c port/gen/gen_rt.c port/gen/gen_none.c port/src/rd_rt.c port/src/rd_register.c ^
   build/app_res.o @build/objs.txt @build/achobjs.txt build/cJSON.o -lopengl32 -lgdi32 -lwinmm -lcomdlg32 -lshell32 -lole32 -luuid -lm || goto :fail
