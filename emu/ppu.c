@@ -73,6 +73,14 @@ static const u8 *OAM;
 int ppu_obj_wide;    /* the game has been patched to place sprites in the side areas (9-bit X 256.. = right side) */
 /* col/pri are indexed by x + ext, for x in [-ext, 256 + ext) */
 extern int ppu_obj_rect_mode, ppu_obj_rect_n, ppu_obj_rects[8][4], ppu_obj_rect_maxidx;
+/* VS in widescreen: two views side by side (each 120 + ext wide, 16 between them), every one with its own road
+   layer (BG1 left, BG2 right) and its own sprites (dsp4.c tells them apart by x) */
+static int vs_wide;
+extern int dsp4_vs_ext; int dsp4_vs_shift(int e);
+static int vs_gx(int i, int ext) {      /* picture column -> the game's own column */
+    int vw = 120 + ext, h = ext / 2;
+    return i < vw ? i - h : i < vw + 16 ? 120 + i - vw : 136 + i - vw - 16 - h;
+}
 static void sprites_line(int line, int *col, int *pri, int ext) {
     u8 obsel = R[0x01];
     u32 base = (obsel & 7) << 13, gap = (((obsel >> 3) & 3) + 1) << 12;
@@ -83,6 +91,12 @@ static void sprites_line(int line, int *col, int *pri, int ext) {
         u8 hi = (OAM[0x200 + i / 4] >> ((i & 3) * 2)) & 3;
         int raw = o[0] | ((hi & 1) << 8), sx = raw >= 256 ? raw - 512 : raw;
         if (ppu_obj_wide && ext && raw >= 256 && raw < 256 + ext) sx = raw;    /* right side area */
+        int xoff = ext, xmin = -ext, xmax = 256 + ext;
+        if (vs_wide) {
+            int e = (ext + 1) / 2, h = ext / 2, vw = 120 + ext;
+            if (raw > 120 + e && raw <= 256 + e + dsp4_vs_shift(e)) { sx = raw - dsp4_vs_shift(e); xoff = vw + 16 + h - 136; xmin = 136 - h; xmax = xmin + vw; }
+            else { sx = raw >= 256 ? raw - 512 : raw; xoff = h; xmin = -h; xmax = xmin + vw; }
+        }
         int sy = o[1], tile = o[2] | ((o[3] & 1) << 8), attr = o[3];
         int w = objsz[obsel >> 5][hi >> 1][0], h = objsz[obsel >> 5][hi >> 1][1];
         if (ppu_obj_rect_mode) {      /* HUD sprites: the first few OAM entries lying wholly inside a rect */
@@ -95,7 +109,7 @@ static void sprites_line(int line, int *col, int *pri, int ext) {
         if (ry >= h) continue;
         if (attr & 0x80) ry = h - 1 - ry;
         for (int x = 0; x < w; x++) {
-            int X = sx + x; if (X < -ext || X >= 256 + ext) continue;
+            int X = sx + x; if (X < xmin || X >= xmax) continue;
             int rx = (attr & 0x40) ? w - 1 - x : x;
             int t = tile;
             int tt = ((t & 0xF0) + ((ry >> 3) << 4)) & 0xF0;
@@ -104,8 +118,8 @@ static void sprites_line(int line, int *col, int *pri, int ext) {
             u32 cb = base + ((tt & 0x100) ? gap : 0);
             int ci = tile_pixel(cb, tt & 0xFF, 4, rx & 7, ry & 7);
             if (!ci) continue;
-            col[X + ext] = 128 + ((attr >> 1) & 7) * 16 + ci;
-            pri[X + ext] = (attr >> 4) & 3;
+            col[X + xoff] = 128 + ((attr >> 1) & 7) * 16 + ci;
+            pri[X + xoff] = (attr >> 4) & 3;
         }
     }
 }
@@ -242,6 +256,7 @@ static void ppu_render_frame_w_(u32 *fb, int ext) {
     int active = ext && dsp4_wide_frame != ~0ull && S.frame - dsp4_wide_frame <= 8 &&
                  (dsp4_split_frame == ~0ull || dsp4_split_frame < dsp4_wide_frame);
     ppu_obj_wide = active;
+    vs_wide = ext && dsp4_vs_ext == ext && (S.wram[1] | S.wram[2] << 8 | S.wram[3] << 16) == 0x839721;
     memcpy(VR, vram_frame_start, sizeof VR);
     int jn = 0;
     /* captures only on the frame's first render (the picture); thumbnails and helper renders skip them */
@@ -282,9 +297,24 @@ static void ppu_render_frame_w_(u32 *fb, int ext) {
         for (int b = 0; b < 4; b++) {
             if (b >= nbg || !(used & (1 << b))) { memset(bgc[b], 0, sizeof bgc[b]); continue; }
             for (int i = 0; i < W; i++) {
-                int p = 0, x = i - ext;
+                int p = 0, x = vs_wide ? vs_gx(i, ext) : i - ext;
                 bgc[b][i] = mode == 7 ? m7_pixel(x, y) : bg_pixel(b, bpp[b], x, y, &p, mode == 0 ? b * 32 : 0);
                 bgp[b][i] = p;
+            }
+        }
+        if (vs_wide && mode == 1) {
+            int vw = 120 + ext, h = ext / 2;
+            for (int side = 0; side < 2; side++) {
+                int a = side ? vw + 16 : 0, b = a + vw, l = a + h, r = l + 119, lay = side;      /* l..r: what the game shows */
+                for (int i = a; i < b; i++) {
+                    bgc[!lay][i] = 0;                                        /* the other view's road */
+                    if (i <= l || i >= r) bgc[2][i] = 0;                     /* its numbers, and the frame's edge */
+                }
+                /* past the ends of the road picture the ground goes on, as above */
+                #define GROUND_CI(c) ((c) >= 32 + 16 * lay && (c) < 48 + 16 * lay)
+                for (int i = l - 1; i >= a; i--) if (!bgc[lay][i] && GROUND_CI(bgc[lay][i + 1])) { bgc[lay][i] = bgc[lay][i + 1]; bgp[lay][i] = bgp[lay][i + 1]; }
+                for (int i = r + 1; i < b; i++) if (!bgc[lay][i] && GROUND_CI(bgc[lay][i - 1])) { bgc[lay][i] = bgc[lay][i - 1]; bgp[lay][i] = bgp[lay][i - 1]; }
+                #undef GROUND_CI
             }
         }
         if (active && mode == 1) {
@@ -312,6 +342,8 @@ static void ppu_render_frame_w_(u32 *fb, int ext) {
             /* windows outside the 256 columns: take them from a few columns inside, because the
                game uses windows to hide the outermost screen columns themselves */
             int x = i - ext, wx = x < 0 ? (active ? 8 : 0) : x > 255 ? (active ? 247 : 255) : x;
+            if (vs_wide) { x = vs_gx(i, ext); int right = i >= 120 + ext + 16;
+                wx = i < 120 + ext ? (x < 1 ? 8 : x > 118 ? 111 : x) : right ? (x < 137 ? 144 : x > 254 ? 247 : x) : x; }
             if (active && (x == 0 || x == 255)) wx = x ? 254 : 1;      /* the game masks the edge columns too */
             { static int dx = -999, dy; if (dx == -999) { dx = -998; const char *e = getenv("PIXDBG"); if (e) sscanf(e, "%d,%d", &dx, &dy); }
               if (x == dx && line == dy) { fprintf(stderr, "[pix] f %d x %d y %d: bg1 %d (%04X) bg2 %d bg3 %d obj %d | tm %02X tmw %02X cgw %02X cga %02X fixed %d,%d,%d\n",
@@ -327,8 +359,13 @@ static void ppu_render_frame_w_(u32 *fb, int ext) {
                 ppu_cap[k][line * W + i] = o;
             }
         }
-        if (ext && !active) for (int i = 0; i < ext; i++) out[i] = out[W - 1 - i] = ppu_transparent ? 0 : 0xFF000000;   /* side bars */
-        if (ext && !active) for (int k = 0; k < NCAP; k++) if (ppu_cap[k]) for (int i = 0; i < ext; i++) ppu_cap[k][line * W + i] = ppu_cap[k][line * W + W - 1 - i] = 0;
+        if (ext && !active && !vs_wide) for (int i = 0; i < ext; i++) out[i] = out[W - 1 - i] = ppu_transparent ? 0 : 0xFF000000;   /* side bars */
+        if (ext && !active && !vs_wide) for (int k = 0; k < NCAP; k++) if (ppu_cap[k]) for (int i = 0; i < ext; i++) ppu_cap[k][line * W + i] = ppu_cap[k][line * W + W - 1 - i] = 0;
+        if (vs_wide && !ppu_transparent) for (int side = 0; side < 2; side++) {      /* the same border rows, per view */
+            int vw = 120 + ext, a = side ? vw + 16 : 0, l = a + ext / 2, blank = 1;
+            for (int i = l + 1; i < l + 119 && blank; i++) if ((out[i] & 0xFFFFFF) != 0) blank = 0;
+            if (blank) for (int i = a; i < a + vw; i++) out[i] = 0xFF000000;
+        }
         if (ext && active && !ppu_transparent) {        /* rows the game blanks (top and bottom border) stay black full width */
             int blank = 1; for (int i = ext + 1; i < ext + 255 && blank; i++) if ((out[i] & 0xFFFFFF) != 0) blank = 0;
             if (blank) for (int i = 0; i < W; i++) out[i] = 0xFF000000;

@@ -32,6 +32,7 @@ const char *gui_gets(const char *key);
 void     gui_sets(const char *key, const char *v);
 void     gui_toast(const char *msg);
 int      gui_launcher(void);
+void     gui_slow(void);                             /* frames keep coming late */
 int      gui_ok(void);
 int      gui_save_slot(int n);
 void     gui_load_slot(int n);

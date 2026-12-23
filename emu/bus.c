@@ -101,6 +101,24 @@ extern u8 apu_cpu_read(int port);
 
 static void do_dma(u8 mask);
 
+/* ---- controller port 2, read bit by bit through $4017 (the game's reader: $83:87C1) ----
+   One extra pad sits there directly; with three or four players the port holds a multitap, which gives
+   two pads at a time on D0 / D1, chosen by the port's I/O line ($4201 bit 7). After its 16 buttons a pad
+   answers 1; nothing plugged in answers 0, which is how the game tells. pads_present: bit i = pad i + 1. */
+int pads_present = 1;
+static int ser_strobe, ser_n[2]; static u16 ser_pad[4];
+static void ser_write(u8 v) {
+    if (ser_strobe && !(v & 1)) { for (int i = 0; i < 4; i++) ser_pad[i] = S.joy_input[i]; ser_n[0] = ser_n[1] = 0; }
+    ser_strobe = v & 1;
+}
+static int ser_bit(int pad, int n) { return !(pads_present >> pad & 1) ? 0 : n < 16 ? ser_pad[pad] >> (15 - n) & 1 : 1; }
+static u8 ser_read(void) {
+    if (!(pads_present & 0x0E)) return 0x1D;                                   /* player one alone */
+    if (!(pads_present & 0x0C)) return 0x1C | ser_bit(1, ser_n[0]++);          /* two players: a plain pad */
+    int second = !(S.wrio & 0x80), n = ser_n[second]++;                        /* multitap: pads 2 and 3, or 4 (and no 5th) */
+    return second ? 0x1C | ser_bit(3, n) : 0x1C | ser_bit(1, n) | ser_bit(2, n) << 1;
+}
+
 static u8 io_read(u16 a) {
     if (a >= 0x4300 && a < 0x4380) {
         DmaCh *d = &S.dma[(a >> 4) & 7];
@@ -113,7 +131,7 @@ static u8 io_read(u16 a) {
     }
     switch (a) {
     case 0x4016: return 0x01;          /* pad present: serial reads 1 after 16 bits */
-    case 0x4017: return 0x1D;
+    case 0x4017: return ser_read();
     case 0x4210: { u8 v = (S.rdnmi ? 0x80 : 0) | 0x02; S.rdnmi = 0; return v; }
     case 0x4211: { u8 v = S.timeup ? 0x80 : 0; S.timeup = 0; S.irq_line = 0; return v; }
     case 0x4212: return (S.vblank ? 0x80 : 0) | (S.hblank ? 0x40 : 0);
@@ -142,6 +160,7 @@ static void io_write(u16 a, u8 v) {
     }
     switch (a) {
     case 0x4200: S.nmitimen = v; if (!(v & 0x30)) { S.irq_line = 0; S.timeup = 0; } break;
+    case 0x4016: ser_write(v); break;
     case 0x4201: S.wrio = v; break;
     case 0x4202: S.wrmpya = v; break;
     case 0x4203: S.wrmpyb = v; S.rdmpy = S.wrmpya * v; break;
@@ -505,7 +524,11 @@ static void run_handler(void) {
         C.pc = t & 0xFFFF; C.pb = t >> 16; C.cycles += 4 * 6;
     }
     void (*fn)(void) = rd_lookup(((u32)C.pb << 16) | C.pc);
-    if (fn) { rd_handler_c++; cpu_last_op = 0x5C; fn(); cpu_last_op = 0x40; return; }
+    if (fn) {
+        extern int rd_handler_s; int outer = rd_handler_s; rd_handler_s = C.s;
+        rd_handler_c++; cpu_last_op = 0x5C; fn(); cpu_last_op = 0x40;
+        rd_handler_s = outer; return;
+    }
     rd_handler_interp++;
     for (;;) {                      /* no translation: interpret up to the matching RTI */
         machine_step();

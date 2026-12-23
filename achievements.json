@@ -1,0 +1,126 @@
+{
+  "format": 1,
+  "game": "top-gear-3k-revival",
+  "source": "events",
+  "console": "snes",
+  "versions": ">=0.9.2",
+  "achievements": [
+    {
+      "id": 1,
+      "title": "First Flag",
+      "description": "Finish a championship race",
+      "points": 5,
+      "event": "race_finished",
+      "icon": "flag",
+      "type": "progression"
+    },
+    {
+      "id": 2,
+      "title": "On the Podium",
+      "description": "Finish a race in the top three",
+      "points": 5,
+      "event": "podium",
+      "icon": "medal"
+    },
+    {
+      "id": 3,
+      "title": "Spare Parts",
+      "description": "Fit your first upgrade in the workshop",
+      "points": 5,
+      "event": "first_upgrade",
+      "icon": "build"
+    },
+    {
+      "id": 4,
+      "title": "Front Runner",
+      "description": "Win a race",
+      "points": 10,
+      "event": "race_won",
+      "icon": "trophy"
+    },
+    {
+      "id": 5,
+      "title": "Engine Only",
+      "description": "Win a race without using a boost",
+      "points": 10,
+      "event": "win_no_boost",
+      "icon": "car"
+    },
+    {
+      "id": 6,
+      "title": "Not a Scratch",
+      "description": "Win a race without taking damage",
+      "points": 25,
+      "event": "win_no_damage",
+      "icon": "shield"
+    },
+    {
+      "id": 7,
+      "title": "Next Star System",
+      "description": "Qualify for the second star system",
+      "points": 10,
+      "event": "system_done",
+      "icon": "rocket",
+      "type": "progression"
+    },
+    {
+      "id": 8,
+      "title": "Halfway There",
+      "description": "Get past the middle of a championship",
+      "points": 25,
+      "event": "halfway",
+      "icon": "steps",
+      "type": "progression"
+    },
+    {
+      "id": 9,
+      "title": "Nothing Left to Buy",
+      "description": "Fit the best engine, tires, gearbox, armor and boost",
+      "points": 25,
+      "event": "full_car",
+      "icon": "car:gold"
+    },
+    {
+      "id": 10,
+      "title": "Clean Sweep",
+      "description": "Win every race of one star system in one championship",
+      "points": 25,
+      "event": "system_sweep",
+      "icon": "star"
+    },
+    {
+      "id": 11,
+      "title": "Galactic Champion",
+      "description": "Finish a championship from the first race to the last",
+      "points": 50,
+      "event": "champion",
+      "icon": "crown",
+      "type": "win"
+    },
+    {
+      "id": 12,
+      "title": "Ruthless",
+      "description": "Finish the Hard championship with Ruthless rivals all the way",
+      "points": 50,
+      "event": "hard_ruthless",
+      "icon": "skull",
+      "bonus": true
+    },
+    {
+      "id": 13,
+      "title": "First on Every Race",
+      "description": "Win every race of one championship",
+      "points": 50,
+      "event": "every_race",
+      "icon": "trophy:gold"
+    },
+    {
+      "id": 14,
+      "title": "First on Every Planet",
+      "description": "Win on all 47 planets, over as many championships as you like",
+      "points": 50,
+      "event": "every_planet",
+      "icon": "endless"
+    }
+  ]
+}

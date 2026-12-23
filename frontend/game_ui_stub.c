@@ -15,6 +15,7 @@ uint16_t gui_bind_bit(int i) { (void)i; return 0; }
 
 int gui_init(const char *ui_root, void *(*getproc)(const char *), const void *pf) { (void)ui_root; (void)getproc; (void)pf; return 0; }
 int gui_launcher(void) { return 0; }                             /* the start window belongs to the enhanced interface */
+void gui_slow(void) {}
 int gui_ok(void) { return 0; }
 const int gui_is_stub = 1;
 uint16_t gui_frame(const uint32_t *fb, int w) { (void)fb; (void)w; return 0; }

@@ -118,6 +118,13 @@ static int state_layout_ok(const Header *h, const u8 *payload) {
     return jn >= 0 && jn <= VRAM_JOURNAL_MAX && h->size == fixed + (size_t)jn * sizeof(VramJournal);
 }
 
+/* A few bytes of the front end's own behind each save (frontend/achieve.c). They follow the picture, where
+   builds that do not know them never look. */
+#define EXTRA_MAGIC "TG3KEXT1"
+#define EXTRA_MAX 256
+int (*state_extra_save)(u8 *buf, int max);
+void (*state_extra_load)(const u8 *buf, int n);          /* n = 0: the save has none */
+
 int state_save(const char *path, const u32 *thumb) {
     size_t n = state_size();
     buf = malloc(n); if (!buf) return 0;
@@ -136,6 +143,10 @@ int state_save(const char *path, const u32 *thumb) {
     h.thumb_w = thumb ? 256 : 0; h.thumb_h = thumb ? 224 : 0;
     int ok = fwrite(&h, sizeof h, 1, f) == 1 && fwrite(buf, 1, bpos, f) == bpos;
     if (thumb) ok = ok && fwrite(thumb, 4, 256 * 224, f) == 256 * 224;
+    if (state_extra_save) {
+        u8 x[EXTRA_MAX]; u32 xn = (u32)state_extra_save(x, EXTRA_MAX);
+        ok = ok && fwrite(EXTRA_MAGIC, 8, 1, f) == 1 && fwrite(&xn, 4, 1, f) == 1 && fwrite(x, 1, xn, f) == xn;
+    }
     if (fclose(f) != 0) ok = 0;
     free(buf); buf = NULL;
     if (ok && rename(tmp, path) != 0) {          /* Windows: rename does not replace an existing file */
@@ -198,7 +209,11 @@ int state_load(const char *path, void (*loop)(void)) {
     u8 *pl = malloc(h.size);
     if (!pl) { legacy_dsp4 = 0; fclose(f); return 0; }
     if (fread(pl, 1, h.size, f) != h.size || !state_layout_ok(&h, pl)) { legacy_dsp4 = 0; fclose(f); free(pl); return 0; }
+    u8 x[EXTRA_MAX]; char xm[8]; u32 xn = 0;
+    if (fseek(f, (long)h.thumb_w * h.thumb_h * 4, SEEK_CUR) || fread(xm, 8, 1, f) != 1 || memcmp(xm, EXTRA_MAGIC, 8)
+        || fread(&xn, 4, 1, f) != 1 || xn > EXTRA_MAX || fread(x, 1, xn, f) != xn) xn = 0;
     fclose(f);
+    if (state_extra_load) state_extra_load(x, (int)xn);
     buf = pl; bsize = h.size; bpos = 0;
     writing = 0; all_regions(); free(buf); buf = NULL;
     if (legacy_dsp4) { legacy_dsp4 = 0; dsp4_reset_legacy(); }   /* version 1: the chip starts from reset */

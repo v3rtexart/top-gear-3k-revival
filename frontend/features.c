@@ -10,6 +10,7 @@
 #include <windows.h>
 #include "../emu/snes.h"
 #include "features.h"
+#include "achieve.h"
 
 extern void state_request_save(const char *path, const u32 *thumb);
 extern int state_load(const char *path, void (*loop)(void));
@@ -25,7 +26,7 @@ const char *feat_message(void) { return msg[0] && (LONG)(GetTickCount() - msg_un
 
 /* ---- settings: "key=value" lines ---- */
 #define NSET 48
-static struct { char key[32], val[128]; } set[NSET]; static int nset;
+static struct { char key[32], val[200]; } set[NSET]; static int nset;
 static int find(const char *k) { for (int i = 0; i < nset; i++) if (!strcmp(set[i].key, k)) return i; return -1; }
 static void put(const char *k, const char *v) {
     int i = find(k); if (i < 0) { if (nset >= NSET) return; i = nset++; snprintf(set[i].key, sizeof set[i].key, "%s", k); }
@@ -87,10 +88,10 @@ static int old_sum(u32 want) {
 
 /* call once, with the ROM loaded and after the machine's reset (which takes the ROM's checksum) */
 void feat_init(const char *save_dir, const char *ini_path) {
-    static const char *const def[][2] = {{"wide", "0"}, {"scale", "3"}, {"fullscreen", "0"}, {"volume", "1"}, {"autosave", "1"}, {"rivals", "1"}, {"prize", "1"}};
+    static const char *const def[][2] = {{"wide", "0"}, {"scale", "3"}, {"fullscreen", "0"}, {"volume", "1"}, {"autosave", "1"}, {"rivals", "1"}, {"prize", "1"}, {"players", "0"}};
     snprintf(ini, sizeof ini, "%s", ini_path); snprintf(saves, sizeof saves, "%s", save_dir);
     for (size_t i = 0; i < sizeof def / sizeof *def; i++) put(def[i][0], def[i][1]);
-    FILE *f = fopen(ini, "r"); char l[256]; int had = f != NULL, first = 1;
+    FILE *f = fopen(ini, "r"); char l[300]; int had = f != NULL, first = 1;
     while (f && fgets(l, sizeof l, f)) {
         char *s = l; if (first && !strncmp(s, "\xEF\xBB\xBF", 3)) s += 3;
         first = 0;
@@ -128,7 +129,7 @@ void feat_load(int slot, void (*loop)(void)) {       /* does not return when it 
     char p[MAX_PATH * 2], m[80]; slot_file(p, sizeof p, slot);
     if (!state_peek(p, NULL, NULL)) { snprintf(m, sizeof m, slot ? "Slot %d is empty" : "No auto-save yet", slot); feat_say(m); return; }
     snprintf(m, sizeof m, slot ? "Loaded slot %d" : "Loaded the auto-save", slot); feat_say(m);
-    just_loaded = 1; saving = -1;
+    just_loaded = 1; saving = -1; ach_loading(slot);
     if (!state_load(p, loop)) { just_loaded = 0; feat_say("Loading failed"); }
 }
 /* once per frame: reports a finished save; auto-saves on each arrival at the workshop in a one-player championship */
@@ -143,6 +144,6 @@ void feat_frame(const u32 *fb, int w) {
     for (int i = 0; i < n; i++) { if (t[i] == 0x808BC5) shop = 1; if (t[i] == 0x808EB4) open = 1; }
     if (just_loaded) { just_loaded = 0; here = shop ? -1 : 0; }
     if (!shop) { here = 0; return; }
-    if (here < 0 || open || (S.wram[0x3DC] & 15) > 1) return;
+    if (here < 0 || open || (S.wram[0x3DC] & 15) > 1 || (S.wram[0x3DC] & 0xF0) > 0x10) return;
     if (++here > 45 && (S.ppureg[0] & 0x8F) == 0x0F && saving < 0) { here = -1; if (feat_get("autosave") > 0) feat_save(0, fb, w); }
 }

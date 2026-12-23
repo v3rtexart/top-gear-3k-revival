@@ -40,6 +40,9 @@
 #include "../emu/snes.h"
 #include "game_ui.h"
 #include "features.h"
+#include "achieve.h"
+#include "../third_party/rl_achievements/include/rl_achievements.h"
+#define TG_VERSION "0.9.2"
 
 extern int sdsp_take(s16 *dst, int max);
 extern int ui_read_pixels(u32 *px, int w, int h);
@@ -75,6 +78,7 @@ extern int dsp4_wide_ext;
 static BITMAPINFO bmi;
 static LARGE_INTEGER freq, next_frame;
 static int paused, muted, use_gl, fullscreen;
+static int in_launcher;                  /* the start window keeps its own size: display settings count when the game starts */
 static float volume = 1.0f;
 static WINDOWPLACEMENT prev_place = {sizeof prev_place};
 
@@ -118,37 +122,53 @@ static void audio_pump(int discard) {
 /* ---------------- gamepad: XInput, loaded at runtime ---------------- */
 typedef DWORD (WINAPI *XInputGetState_t)(DWORD, XINPUT_STATE *);
 static XInputGetState_t xget;
-static WORD pad_buttons; static int pad_used; static unsigned pad_ext;   /* pad_ext: buttons + triggers as bits 16, 17 */
+static WORD pad_buttons; static int pad_used; static unsigned pad_ext;   /* the first pad, for the menus. pad_ext: buttons + triggers as bits 16, 17 */
+extern int pads_present;                                                 /* emu/bus.c: which controllers the game sees */
+static u16 pad_snes[4]; static int pad_count;                            /* the connected pads, in order */
 static void pad_init(void) {
     const char *dlls[] = {"xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll"};
     for (int i = 0; i < 3 && !xget; i++) { HMODULE h = LoadLibraryA(dlls[i]); if (h) xget = (XInputGetState_t)GetProcAddress(h, "XInputGetState"); }
 }
-static u16 read_gamepad(void) {
-    pad_buttons = 0; pad_ext = 0;
-    if (!xget) return 0;
-    static int fails; static DWORD next_try, pad_idx; static WORD last_w; static SHORT last_lx, last_ly;
-    if (fails && (LONG)(GetTickCount() - next_try) < 0) return 0;     /* don't poll a missing pad every frame */
-    XINPUT_STATE st;
-    if (xget(pad_idx, &st) != ERROR_SUCCESS) {       /* unplugged, or (re)connected on another slot: look at all four */
-        DWORD k; for (k = 0; k < 4; k++) if (k != pad_idx && xget(k, &st) == ERROR_SUCCESS) break;
-        if (k == 4) { fails = 1; next_try = GetTickCount() + 1000; return 0; }
-        pad_idx = k;
+static void read_gamepads(void) {
+    static int on[4]; static DWORD next_try[4]; static WORD last_w[4];
+    pad_buttons = 0; pad_ext = 0; pad_count = 0;
+    if (!xget) return;
+    for (int p = 0; p < 4; p++) {
+        XINPUT_STATE st;
+        if (!on[p] && next_try[p] && (LONG)(GetTickCount() - next_try[p]) < 0) continue;     /* asking an empty slot is slow: once a second */
+        if (xget(p, &st) != ERROR_SUCCESS) { on[p] = 0; next_try[p] = (GetTickCount() + 1000 + p * 90) | 1; continue; }
+        on[p] = 1;
+        WORD w = st.Gamepad.wButtons; u16 b = 0;
+        if (st.Gamepad.sThumbLY > 16000) w |= XINPUT_GAMEPAD_DPAD_UP;
+        if (st.Gamepad.sThumbLY < -16000) w |= XINPUT_GAMEPAD_DPAD_DOWN;
+        if (st.Gamepad.sThumbLX < -16000) w |= XINPUT_GAMEPAD_DPAD_LEFT;
+        if (st.Gamepad.sThumbLX > 16000) w |= XINPUT_GAMEPAD_DPAD_RIGHT;
+        if (w != last_w[p]) pad_used = 1;
+        last_w[p] = w;
+        unsigned ext = w | (st.Gamepad.bLeftTrigger > 100 ? 1u << 16 : 0) | (st.Gamepad.bRightTrigger > 100 ? 1u << 17 : 0);
+        for (int i = 0; i < 12; i++) {       /* pad -> SNES pad, by the bindings */
+            int c1 = use_gl ? gui_pad_code(i, 0) : feat_pad(i, 0), c2 = use_gl ? gui_pad_code(i, 1) : feat_pad(i, 1);
+            if ((c1 >= 0 && c1 < 18 && (ext >> c1 & 1)) || (c2 >= 0 && c2 < 18 && (ext >> c2 & 1))) b |= feat_bit(i);   /* codes come from the ini */
+        }
+        if (!pad_count) { pad_buttons = w; pad_ext = ext; }
+        pad_snes[pad_count++] = b;
     }
-    fails = 0;
-    WORD w = st.Gamepad.wButtons; u16 b = 0;
-    if ((st.Gamepad.sThumbLY > 16000)) w |= XINPUT_GAMEPAD_DPAD_UP;
-    if ((st.Gamepad.sThumbLY < -16000)) w |= XINPUT_GAMEPAD_DPAD_DOWN;
-    if ((st.Gamepad.sThumbLX < -16000)) w |= XINPUT_GAMEPAD_DPAD_LEFT;
-    if ((st.Gamepad.sThumbLX > 16000)) w |= XINPUT_GAMEPAD_DPAD_RIGHT;
-    if (w != last_w) pad_used = 1;
-    last_w = w; (void)last_lx; (void)last_ly;
-    pad_buttons = w;
-    pad_ext = w | (st.Gamepad.bLeftTrigger > 100 ? 1u << 16 : 0) | (st.Gamepad.bRightTrigger > 100 ? 1u << 17 : 0);
-    for (int i = 0; i < 12; i++) {       /* pad -> SNES pad, by the bindings */
-        int c1 = use_gl ? gui_pad_code(i, 0) : feat_pad(i, 0), c2 = use_gl ? gui_pad_code(i, 1) : feat_pad(i, 1);
-        if ((c1 >= 0 && c1 < 18 && (pad_ext >> c1 & 1)) || (c2 >= 0 && c2 < 18 && (pad_ext >> c2 & 1))) b |= feat_bit(i);   /* codes come from the ini */
+}
+/* Who plays with what. Setting "players": 0 = the keyboard and the first gamepad are player 1, every further
+   gamepad is the next player; 1 = the keyboard alone is player 1 and the first gamepad is player 2.
+   Returns player 1's buttons; players 2 to 4 go straight to the game's controller port. */
+static u16 read_pad(void);
+static u16 read_players(void) {
+    read_gamepads();
+    int keys_only = (use_gl ? gui_get("players") : feat_get("players")) > 0, first = keys_only ? 0 : 1, mask = 1;
+    u16 p1 = read_pad();
+    if (!keys_only && pad_count) p1 |= pad_snes[0];
+    for (int p = 1; p < 4; p++) {
+        int g = first + p - 1; S.joy_input[p] = g < pad_count ? pad_snes[g] : 0;
+        if (g < pad_count) mask |= 1 << p;
     }
-    return b;
+    pads_present = mask;
+    return p1;
 }
 static long playtest_frames; static char playtest_log[MAX_PATH]; static int playtest_ui;
 static long selftest_frames; static char selftest_out[MAX_PATH];
@@ -164,11 +184,24 @@ static void write_bmp(const char *path) {
 
 static int wide_on_fwd(void);
 #define WSTYLE (WS_OVERLAPPEDWINDOW)
+/* ---------------- display scaling: the window is drawn in the screen's own pixels (real 4K on a 4K screen), and its
+   size follows Windows' scaling setting so it looks as big as before. Loaded at run time: old Windows lacks these. */
+static UINT (WINAPI *dpi_of)(HWND);
+static BOOL (WINAPI *adjust_dpi)(LPRECT, DWORD, BOOL, DWORD, UINT);
+static void dpi_init(void) {
+    HMODULE u = GetModuleHandleA("user32.dll");
+    BOOL (WINAPI *ctx)(HANDLE) = (BOOL (WINAPI *)(HANDLE))GetProcAddress(u, "SetProcessDpiAwarenessContext");
+    if (!ctx || !ctx((HANDLE)-4)) return;                  /* per monitor, version 2 (Windows 10 1703); else as before: Windows enlarges */
+    dpi_of = (UINT (WINAPI *)(HWND))GetProcAddress(u, "GetDpiForWindow");
+    adjust_dpi = (BOOL (WINAPI *)(LPRECT, DWORD, BOOL, DWORD, UINT))GetProcAddress(u, "AdjustWindowRectExForDpi");
+}
+static int dpi_now(void) { UINT d = dpi_of && hwnd ? dpi_of(hwnd) : 96; return d < 96 ? 96 : (int)d; }
 static void resize_window(void) {
     if (fullscreen) return;
-    RECT r = {0, 0, (wide_on_fwd() ? 398 : 256) * scale, 224 * scale};
-    if (use_gl) { r.right = (LONG)(224 * scale * (wide_on_fwd() ? 16.0 / 9.0 : 4.0 / 3.0)); }
-    AdjustWindowRect(&r, WSTYLE, FALSE);
+    int dpi = dpi_now(); double sc = scale * dpi / 96.0;
+    RECT r = {0, 0, (LONG)((wide_on_fwd() ? 398 : 256) * sc), (LONG)(224 * sc)};
+    if (use_gl) { r.right = (LONG)(224 * sc * (wide_on_fwd() ? 16.0 / 9.0 : 4.0 / 3.0)); }
+    if (adjust_dpi) adjust_dpi(&r, WSTYLE, FALSE, 0, dpi); else AdjustWindowRect(&r, WSTYLE, FALSE);
     int ww = r.right - r.left, wh = r.bottom - r.top;
     /* never larger than the desktop: a window taller than the work area hides its bottom under the taskbar */
     MONITORINFO mi = {sizeof mi}; RECT wr;
@@ -313,6 +346,9 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if ((wp & 0xFFF0) == SC_KEYMENU) return 0;      /* Alt or F10 (bindable keys): no system-menu mode, it would freeze the game */
         break;
     case WM_SIZE: return 0;
+    case 0x02E0: {                                          /* WM_DPICHANGED: moved to a screen with another scaling */
+        const RECT *n = (const RECT *)lp; if (!fullscreen) SetWindowPos(h, NULL, n->left, n->top, n->right - n->left, n->bottom - n->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        return 0; }
     case WM_PAINT: { PAINTSTRUCT ps; BeginPaint(h, &ps); EndPaint(h, &ps); if (!use_gl) present_gdi(); return 0; }
     }
     return DefWindowProcA(h, msg, wp, lp);
@@ -346,8 +382,7 @@ static int last_device;
 static void pf_poll(GuiRaw *r, uint16_t *pad) {
     pump();
     u16 k = read_pad();
-    u16 g = read_gamepad();
-    *pad = k | g;
+    *pad = read_players();
     memset(r, 0, sizeof *r);
     WORD w = pad_buttons;
     int any_key = k || down(VK_ESCAPE) || down(VK_BACK);
@@ -370,10 +405,13 @@ static void pf_poll(GuiRaw *r, uint16_t *pad) {
 }
 static void pf_swap(void) { SwapBuffers(hdc); }
 static void pf_wait(void) {
+    ach_idle();
     LARGE_INTEGER now; QueryPerformanceCounter(&now);
     long long period = (long long)(freq.QuadPart / 60.0988);
     if (next_frame.QuadPart == 0 || now.QuadPart - next_frame.QuadPart > period * 4) next_frame = now;
     next_frame.QuadPart += period;
+    { static int late, n; if (now.QuadPart > next_frame.QuadPart) late++;              /* half of the last 3 seconds late: too much to draw */
+      if (++n >= 180) { if (late > n / 2 && use_gl && !in_launcher) gui_slow(); n = late = 0; } }
     for (;;) {
         QueryPerformanceCounter(&now);
         long long left = next_frame.QuadPart - now.QuadPart;
@@ -384,7 +422,6 @@ static void pf_wait(void) {
     audio_pump(1);
 }
 static void pf_size(int *w, int *h) { RECT r; GetClientRect(hwnd, &r); *w = r.right > 0 ? r.right : 1; *h = r.bottom > 0 ? r.bottom : 1; }
-static int in_launcher;                  /* the start window keeps its own size: display settings count when the game starts */
 static void pf_apply(const char *k) {
     if (in_launcher && strcmp(k, "volume")) return;
     if (!strcmp(k, "wide")) { set_wide(gui_get("wide") > 0); resize_window(); }
@@ -392,7 +429,9 @@ static void pf_apply(const char *k) {
     else if (!strcmp(k, "fullscreen")) set_fullscreen(gui_get("fullscreen") > 0);
     else if (!strcmp(k, "volume")) volume = (float)gui_get("volume");
 }
-static void pf_quit(void) { ExitProcess(0); }
+static void pf_quit(void) { rl_ach_shutdown(); ExitProcess(0); }
+static double ach_setting(const char *k) { return use_gl ? gui_get(k) : feat_get(k); }
+static void ach_line(const char *m) { if (use_gl) gui_toast(m); else feat_say(m); }
 static int pf_mouse(double *x, double *y) {
     POINT p; RECT r; GetClientRect(hwnd, &r);
     if (!GetCursorPos(&p) || WindowFromPoint(p) != hwnd || !ScreenToClient(hwnd, &p) || r.right < 1 || r.bottom < 1
@@ -411,6 +450,7 @@ static void on_frame(u64 fr) {
     if (test_load_path[0]) { char p[MAX_PATH]; strcpy(p, test_load_path); test_load_path[0] = 0;
         if (!state_load(p, win_loop)) { fprintf(stderr, "load failed: %s\n", p); ExitProcess(2); } }
     if ((long)fr == test_save_at) state_request_save(test_save_path, NULL);
+    if (!selftest_frames) ach_frame();
     if (playtest_frames) {               /* --playtest: the automatic player, unthrottled */
         extern void playtest_open(const char *); extern u16 playtest_pad(u64); extern int playtest_watch(u64), playtest_report(u64);
         static int opened; if (!opened) { opened = 1; playtest_open(playtest_log); }
@@ -459,7 +499,7 @@ static void on_frame(u64 fr) {
         if (strcmp(shown, want)) { strcpy(shown, want); SetWindowTextA(hwnd, want); }
         if (quick_save) { int n = quick_save; quick_save = 0; feat_save(n, fb, FW); }
         if (quick_load) { int n = quick_load; quick_load = 0; paused = 0; next_frame.QuadPart = 0; feat_load(n < 0 ? 0 : n, win_loop); }
-        S.joy_input[0] = read_pad() | read_gamepad();
+        S.joy_input[0] = read_players();
         if (ff && !paused) break;
         if (paused) { Sleep(15); next_frame.QuadPart = 0; } else pf_wait();
     } while (paused);
@@ -588,6 +628,7 @@ static int dir_writable(const char *dir) {
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show) {
     (void)prev;
+    dpi_init();
     char path[MAX_PATH * 2], exe[MAX_PATH], ui_root[MAX_PATH];
 #ifdef TG_PUBLIC
     int readable = 1;
@@ -725,6 +766,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show) {
         use_gl = gui_init(ui_root, gl_getproc, &pf);
         if (!use_gl && !quiet && !gui_is_stub) MessageBoxA(hwnd, "The shader UI could not start (ui folder missing or OpenGL 3.3 unavailable).\nRunning without menus.", APP, MB_ICONWARNING);
     }
+    if (!selftest_frames) ach_init(save_dir, TG_VERSION, ach_setting, ach_line);
     if (can_launch && !use_gl) { extern void shortcut_offer(const char *); shortcut_offer(data); }
     if (rom_later && !use_gl) { if (!ask_for_rom(data)) return 1; rom_later = 0; }
     /* the start window: look, display, game options, ROM. Skipped when a launcher passed the ROM or the

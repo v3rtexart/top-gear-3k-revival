@@ -50,7 +50,8 @@ enum {                       /* phases of a running command */
     PH_CAR2,                 /* 09: car words F, G */
     PH_SCEN,                 /* 09: scenery words X, -, E, F, G */
     PH_TAG,                  /* 09: part word T */
-    PH_OFS                   /* 09: part words dy, dx */
+    PH_OFS,                  /* 09: part words dy, dx */
+    PH_JUNK                  /* 09: the two offset words after a tag that is not one (see spr_tag) */
 };
 
 typedef struct {
@@ -109,6 +110,15 @@ static void put16(s32 w) { put8((u8)w); put8((u8)((u32)w >> 8)); }
 /* ---- sprite budget --------------------------------------------------------------------- */
 static int ext_now(void) { int e = dsp4_wide_ext; return e < 0 ? 0 : e > 128 ? 128 : e; }
 
+/* VS, widened: two views side by side, each e pixels wider at both sides. Their sprites would overlap in the
+   picture memory's 9-bit x, so the right view's are moved up by dsp4_vs_shift(e): below 121 + e = left view,
+   above = right view. Undone in ppu.c. At the greatest width the outermost 8 pixels are given up to make room. */
+int dsp4_vs_ext;                 /* the extension the last VS sprite list was made for */
+static int vs_now(void) { return ext_now() > 0 && (S.wram[1] | S.wram[2] << 8 | S.wram[3] << 16) == 0x839721; }
+static int vs_e(void) { return (ext_now() + 1) / 2; }
+static int vs_trim(int e) { return e > 60 ? (2 * e - 120 > 8 ? 8 : 2 * e - 120) : 0; }
+int dsp4_vs_shift(int e) { return 2 * e - vs_trim(e); }
+
 static int place(s32 x, s32 y, int large) {
     int full = K.placed >= 128;
     if (full) dsp4_sprite_drops++;
@@ -147,6 +157,7 @@ static void op_pack(void) {
 }
 static void op_small_sprite(void) {
     s32 x = (s16)K.inbuf[0], y = (s16)K.inbuf[1];
+    if (x >= 128 && vs_now()) x += dsp4_vs_shift(vs_e());
     if (place(x, y, 0)) { put16(1); put16(((y & 0xFF) << 8) | (x & 0xFF)); put16(K.inbuf[2]); }
     else put16(0);
 }
@@ -395,6 +406,7 @@ static void spr_start(void) {
         if (full) dsp4_wide_frame = S.frame; else dsp4_split_frame = S.frame;
     }
     if (ext > 0 && full) { K.vleft = -ext; K.vright = 256 + ext; }
+    else if (vs_now()) { int e = vs_e(); dsp4_vs_ext = ext; K.vleft = K.vp[3] - e + vs_trim(e); K.vright = K.vp[4] + e; }
     else { K.vleft = K.vp[3]; K.vright = K.vp[4]; }
     spr_await_record();
 }
@@ -447,7 +459,10 @@ static void spr_tag(void) {
         return;
     }
     if (t == 0x8000) { K.op = IDLE; return; }
-    if (!tag_ok(t)) { spr_await_record(); return; }     /* object abandoned */
+    /* Not a tag. The game sends one when a car sits just behind the start line as a split-screen view passes it:
+       its picture number comes out negative and points at unrelated ROM. The game then sends the two offset words
+       and waits for an answer, so the part is taken and answered with "nothing drawn". */
+    if (!tag_ok(t)) { K.phase = PH_JUNK; K.need = 2; return; }
     K.head = t;
     K.phase = PH_OFS; K.need = 2;
 }
@@ -471,6 +486,7 @@ static void spr_part(void) {
     s32 gl = lo16(K.ground);
     spr_await_tag();
     if (x < K.vleft - size + 1 || x > K.vright) goto reject;
+    if (h[3] >= 128 && vs_now()) x += dsp4_vs_shift(vs_e());
     if (y > (gl <= h[6] ? gl : h[6])) goto reject;
     if (gl <= h[6] && y > gl - size) {
         if (gl < h[5] - size + 1) goto reject;
@@ -535,6 +551,7 @@ static void run_group(void) {
     case PH_SCEN:   spr_scenery(); break;
     case PH_TAG:    spr_tag(); break;
     case PH_OFS:    spr_part(); break;
+    case PH_JUNK:   put16(0); spr_await_tag(); break;
     default:        K.op = IDLE; break;        /* cannot happen with a consistent state */
     }
 }

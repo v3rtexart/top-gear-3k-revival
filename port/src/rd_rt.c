@@ -49,16 +49,24 @@ void wai(void) {
 
 /* run the interpreter (or exact generated code) until the routine whose frame
    starts at stack level s0 returns to its caller (RTS or RTL) */
+/* An interrupt handler has no caller: it ends with RTI, possibly onto another thread's stack. While one runs,
+   rd_handler_s is its entry stack level (run_handler in emu/bus.c), and its frame is over at that RTI. Without
+   this, a handler that left the readable code never "returned": each picture's interrupt ran inside the one
+   before, and some 2700 pictures later the program was out of stack (a VS race that runs late does this). */
+int rd_handler_s = -1;
 static void finish_frame(u16 s0, void (*exact)(void)) {
+    int handler = rd_handler_s == (int)s0;
     u16 r2 = (u16)(S.wram[(u16)(s0 + 1)] | (S.wram[(u16)(s0 + 2)] << 8)) + 1;
     u8 b3 = S.wram[(u16)(s0 + 3)];
     int saved = bus_free; bus_free = 0;
     if (exact) exact();
+    if (handler && exact && cpu_last_op == 0x40) { bus_free = saved; return; }
     cpu_last_op = 0xEA;            /* don't re-enter a translation at the current pc; later calls dispatch normally */
     for (;;) {
         if (C.s == (u16)(s0 + 2) && C.pc == r2) break;
         if (C.s == (u16)(s0 + 3) && C.pc == r2 && C.pb == b3) break;
         machine_step();
+        if (handler && cpu_last_op == 0x40) break;
     }
     bus_free = saved;
 }

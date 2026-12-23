@@ -4,12 +4,12 @@ A native PC version of the 1995 Super Nintendo racer *Top Gear 3000*: the game's
 translated to readable C, running on an SNES hardware layer written from scratch. Bring your own ROM.
 
 > **Early release (0.9): expect bugs.** It's playable, but it may have glitches or crashes, and not
-> everything is tested — the championship ending isn't confirmed yet, and it has only run on one PC.
+> everything is tested: two players and VS haven't been tried with real gamepads yet.
 > Save often, and please report problems in Issues. Never attach a ROM or a save file.
 
 ![The start window: Enhanced or Original](docs/images/start-window.png)
 
-**[Download the latest release](https://github.com/v3rtexart/top-gear-3k-revival/releases/latest)** (Windows 10 or later, 64-bit)
+**[Download the latest release](https://github.com/v3rtexart/top-gear-3k-revival/releases/latest)** (Windows 10 or later, 64-bit), or install it with [RecompLauncher](https://recomplauncher.com)
 
 ## Original and Enhanced, side by side
 
@@ -36,11 +36,20 @@ The same frame of the same race, in both looks. You can switch at any time.
 ![Track briefing in both looks](docs/images/menu-briefing.jpg)
 ![Workshop in both looks](docs/images/menu-workshop.jpg)
 
+### Two players and VS
+
+Split-screen championship for two, and VS on its own tracks for up to four. Every view is wide, with its own map and speedometer.
+
+![Two players in split screen](docs/images/split-screen.jpg)
+![VS with four views](docs/images/vs.jpg)
+
 ## Features
 
 **In both looks**
 
-- Widescreen: the race view gets wider, nothing is stretched
+- Widescreen and ultrawide (21:9): the race view gets wider, nothing is stretched, in split screen and VS too
+- Split screen for two, VS for up to four (the computer fills empty seats in VS)
+- 14 achievements and a count of the 47 planets you have won on, also sent to RecompLauncher (Recomp Achievements)
 - Save states: 9 slots, quick save and quick load
 - Auto-save at the workshop before every race of a one-player championship
 - Full screen, and window sizes from small to large
@@ -52,13 +61,17 @@ The same frame of the same race, in both looks. You can switch at any time.
 
 **Enhanced look (release download)**
 
-- Redrawn title, driver setup, track briefing, workshop and results
+- Redrawn title, driver setup, track briefing, workshop and results, for one or two players
 - Redrawn roads, ground and skies, matched to each planet's weather: lava, ice, neon nights, acid rain and more
-- A new race display with a speedometer, position, damage, energy and a clean track map
+- A new race display with a speedometer, position, damage, energy and a clean track map, in every player's view
+- HUD layout: drag, resize or hide every part of the race display, with a separate layout for one player, split screen and VS
+- Drawn at your screen's own resolution, up to 4K
 - Three styles for the menus and the race display
 - Mix and match: menus, scenery and race display can each be enhanced or original
 
 ![The three styles](docs/images/themes.jpg)
+
+![Moving the speedometer in the HUD layout screen](docs/images/hud-layout.jpg)
 
 **Extras in the release download (any look)**
 
@@ -70,7 +83,7 @@ The same frame of the same race, in both looks. You can switch at any time.
 
 ![The save screen](docs/images/save-states.jpg)
 
-**Known limits:** two-player and split-screen modes show the original screens and display.
+**Known limits:** the VS menus and results, and the two-player name and controls screens, still have the original look.
 
 ## What is open here, and what is not
 
@@ -154,7 +167,7 @@ Saves and settings use the same files as the release download, so you can move t
 |---|---|
 | `port/src` | the game in readable C, made by `tools/decomp.py` and checked routine by routine against the original |
 | `emu` | the SNES hardware layer: PPU, sound, DSP-4, save states, and a 65816 interpreter as a safety net |
-| `frontend` | Windows front end (`features.c`: save states, settings, remapping, tweaks; `shortcut.c`: the desktop icon; `game_ui_stub.c`: stand-in for the closed interface) |
+| `frontend` | Windows front end (`features.c`: save states, settings, remapping, tweaks; `achieve.c`: achievements, listed in `achievements.json`; `shortcut.c`: the desktop icon; `game_ui_stub.c`: stand-in for the closed interface) |
 | `tools` | disassembler, decompiler and test tools |
 
 ## Tests

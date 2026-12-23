@@ -459,12 +459,23 @@ void hooks_reset_runtime(void) {
    indirect JSR; sites[i] = caller pc). Used to tell which screen routine the game is in: the
    screens are nested blocking routines, so the chain names the screen exactly, with no transient
    states. */
+static int stack_scan(int top, int sp, u32 *targets, u32 *sites, int max);
 int callstack_scan(u32 *targets, u32 *sites, int max) {
     int sp = C.s;
     if (sp < 0x1D8D || sp > 0x1FFF) sp = S.wram[0x178] | (S.wram[0x179] << 8);     /* thread 2 or elsewhere: thread 1's saved SP */
     if (sp < 0x1D8D || sp > 0x1FFF) return 0;
+    return stack_scan(0x1FFF, sp, targets, sites, max);
+}
+/* the second player's thread on the screens that serve both at once (results, workshop): its stack starts at $1D9B */
+int callstack_scan2(u32 *targets, u32 *sites, int max) {
+    int sp = C.s;
+    if (sp >= 0x1D8D) sp = S.wram[0x278] | (S.wram[0x279] << 8);
+    if (sp < 0x1C00 || sp > 0x1D9B) return 0;
+    return stack_scan(0x1D9B, sp, targets, sites, max);
+}
+static int stack_scan(int top, int sp, u32 *targets, u32 *sites, int max) {
     int n = 0; u32 bank = 0x80;
-    for (int a = 0x1FFF; a > sp && n < max; ) {
+    for (int a = top; a > sp && n < max; ) {
         if (a - 2 > sp) {                                                            /* JSL frame: bank, hi, lo */
             u32 ret = (S.wram[a - 2] | (S.wram[a - 1] << 8) | (S.wram[a] << 16)) + 1, b = ret >> 16;
             u32 site = ret - 4, off = ((b & 0x7F) << 15) | (site & 0x7FFF);
