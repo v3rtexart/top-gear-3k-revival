@@ -1,8 +1,13 @@
 # Top Gear 3K Revival
 
-[![Trailer: click to watch it with sound](docs/video/trailer.webp)](https://github.com/user-attachments/assets/d3eaf53d-4374-4bfc-89b6-5a34f7b2ac25)
+![Top Gear 3K Revival: from the 1995 look to the new one, nine cars, races on many planets](docs/video/trailer.webp)
+
+<details>
+<summary><b>&#9654; Watch the full trailer with sound (50 seconds)</b></summary>
 
 https://github.com/user-attachments/assets/d3eaf53d-4374-4bfc-89b6-5a34f7b2ac25
+
+</details>
 
 A native PC version of the 1995 Super Nintendo racer *Top Gear 3000*: the game's own logic
 translated to readable C, running on an SNES hardware layer written from scratch. Bring your own ROM.
