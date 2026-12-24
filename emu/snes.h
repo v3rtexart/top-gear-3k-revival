@@ -70,6 +70,12 @@ u8 dsp4_read(u16 off);
 void dsp4_write(u16 off, u8 v);
 void dsp4_reset(void);
 extern FILE *dsp4_log;
+#define DSP4_CARS 24
+#define DSP4_CAR_PARTS 48
+#define DSP4_CAR_LISTS 6
+typedef struct { s16 x, y, scale, ground, left, right; u16 attr; u8 n, px[DSP4_CAR_PARTS], py[DSP4_CAR_PARTS]; u16 tag[DSP4_CAR_PARTS]; } Dsp4Car;
+typedef struct { u64 frame; int n; Dsp4Car c[DSP4_CARS]; } Dsp4Cars;
+extern Dsp4Cars dsp4_cars[DSP4_CAR_LISTS]; extern int dsp4_cars_at;    /* the newest list */
 
 /* ppu renderer */
 void ppu_render_frame(u32 *fb);   /* 256x224 RGBA */

@@ -43,7 +43,7 @@
 #include "achieve.h"
 #include "cheats.h"
 #include "../third_party/rl_achievements/include/rl_achievements.h"
-#define TG_VERSION "0.9.4"
+#define TG_VERSION "0.10.0"
 
 extern int sdsp_take(s16 *dst, int max);
 extern int ui_read_pixels(u32 *px, int w, int h);

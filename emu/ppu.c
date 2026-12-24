@@ -68,6 +68,7 @@ static const int objsz[8][2][2] = {
     {{16,16},{64,64}},{{32,32},{64,64}},{{16,32},{32,64}},{{16,32},{32,32}}};
 
 static const u8 *OAM;
+u8 ppu_obj_skip[128]; void (*ppu_before)(int ext);
 #define MAXEXT 128
 #define MAXW (256 + 2 * MAXEXT)
 int ppu_obj_wide;    /* the game has been patched to place sprites in the side areas (9-bit X 256.. = right side) */
@@ -87,6 +88,7 @@ static void sprites_line(int line, int *col, int *pri, int ext) {
     int W = 256 + 2 * ext;
     for (int x = 0; x < W; x++) { col[x] = 0; pri[x] = -1; }
     for (int i = 127; i >= 0; i--) {
+        if (ppu_obj_skip[i]) continue;
         const u8 *o = &OAM[i * 4];
         u8 hi = (OAM[0x200 + i / 4] >> ((i & 3) * 2)) & 3;
         int raw = o[0] | ((hi & 1) << 8), sx = raw >= 256 ? raw - 512 : raw;
@@ -232,7 +234,15 @@ static inline u32 pick_px(const LineCtx *L, int i, int wx, int en, int (*bgc)[MA
     return (rgb15(c & 31, (c >> 5) & 31, (c >> 10) & 31, L->bright) & 0xFFFFFF) | ((u32)best.ci << 24);
 }
 int ppu_cap_full[NCAP], ppu_cap_rect[NCAP][4];   /* full colour (with colour math) only inside rect x0,y0,x1,y1 (SNES px) */
-static void ppu_render_frame_w_(u32 *fb, int ext);
+static void ppu_render_frame_wp(u32 *fb, int ext);
+static void ppu_render_frame_w_(u32 *fb, int ext) {
+    /* ppu_before (optional) may mark sprites in ppu_obj_skip that the front end draws itself. Only for the
+       picture (the first render of a frame): save thumbnails and helper renders keep every sprite. */
+    int mark = ppu_before && S.frame != ppu_cap_frame;
+    if (mark) ppu_before(ext);
+    ppu_render_frame_wp(fb, ext);
+    if (mark) memset(ppu_obj_skip, 0, sizeof ppu_obj_skip);
+}
 void ppu_render_frame_w(u32 *fb, int ext) {       /* PERF=1: average time of the picture render */
     static int perf = -1; if (perf < 0) perf = getenv("PERF") != NULL;
     if (!perf) { ppu_render_frame_w_(fb, ext); return; }
@@ -243,7 +253,7 @@ void ppu_render_frame_w(u32 *fb, int ext) {       /* PERF=1: average time of the
     static double t; static int n;
     if (first) { t += (b.tv_sec - a.tv_sec) * 1e3 + (b.tv_nsec - a.tv_nsec) / 1e6; if (++n % 300 == 0) { fprintf(stderr, "perf: picture render %.2f ms\n", t / 300); t = 0; } }
 }
-static void ppu_render_frame_w_(u32 *fb, int ext) {
+static void ppu_render_frame_wp(u32 *fb, int ext) {
     static int scol[MAXW], spri[MAXW];
     static int bgc[4][MAXW], bgp[4][MAXW];
     u8 win[6][256];

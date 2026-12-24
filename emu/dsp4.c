@@ -391,6 +391,24 @@ static void edges_body(void) {
     await_head();
 }
 
+/* The cars of the last few sprite lists, with their exact place and size and the parts made for them. Only read by a
+   front end that wants to draw them itself; nothing here changes what the game gets. */
+Dsp4Cars dsp4_cars[DSP4_CAR_LISTS]; int dsp4_cars_at;
+static Dsp4Car *car_now;
+static void cars_new_list(void) { dsp4_cars_at = (dsp4_cars_at + 1) % DSP4_CAR_LISTS; dsp4_cars[dsp4_cars_at].n = 0; dsp4_cars[dsp4_cars_at].frame = S.frame; car_now = NULL; }
+static void car_begin(void) {
+    Dsp4Cars *l = &dsp4_cars[dsp4_cars_at]; car_now = NULL;
+    if (l->n >= DSP4_CARS) return;
+    Dsp4Car *c = car_now = &l->c[l->n++]; memset(c, 0, sizeof *c);
+    c->x = (s16)lo16(K.vp[0] + mul15(K.cx, K.cdc)); c->y = (s16)lo16(K.vp[1] + mul15(K.cy, K.cdc) + K.cf); c->scale = (s16)K.cdc; c->attr = (u16)K.cg;
+    s32 gl = lo16(K.ground); c->ground = (s16)(gl <= K.vp[6] ? gl : 0x7FFF); c->left = 999; c->right = -999;
+}
+static void car_extent(s32 dx, s32 size) { if (!car_now) return; if (dx < car_now->left) car_now->left = (s16)dx; if (dx + size > car_now->right) car_now->right = (s16)(dx + size); }
+static void car_part(s32 x, s32 y, u16 t) {
+    if (!car_now || car_now->n >= DSP4_CAR_PARTS) return;
+    int i = car_now->n++; car_now->px[i] = (u8)x; car_now->py[i] = (u8)y; car_now->tag[i] = t;
+}
+
 /* ---- 09: sprite projection ------------------------------------------------------------- */
 #define GROUND_NONE 0x10000
 
@@ -422,7 +440,7 @@ static void spr_record(void) {
     K.phase = PH_SCEN; K.need = 5;
 }
 
-static void spr_lists_begin(void) { K.large = 1; spr_await_tag(); }
+static void spr_lists_begin(void) { if (K.kind) car_begin(); else car_now = NULL; K.large = 1; spr_await_tag(); }
 
 static void spr_car(void) {
     int64_t f = K.inbuf[0];
@@ -482,6 +500,7 @@ static void spr_part(void) {
         x = lo16(h[0] + mul15(K.cx, K.cdc) + dx);
         y = lo16(h[1] + mul15(K.cy, K.cdc) + K.cf + dy);
         attr = K.cg;
+        car_extent(dx, size);
     }
     s32 gl = lo16(K.ground);
     spr_await_tag();
@@ -494,7 +513,7 @@ static void spr_part(void) {
         else { put16(0); part_end(); part_end(); return; }
     }
     if (y < h[5] - size + 1) goto reject;
-    if (place(x, y, K.large)) { put16(1); put16(((y & 0xFF) << 8) | (x & 0xFF)); put16(attr + K.head); }
+    if (place(x, y, K.large)) { put16(1); put16(((y & 0xFF) << 8) | (x & 0xFF)); put16(attr + K.head); if (K.kind) car_part(x, y, (u16)(attr + K.head)); }
     put16(0);
     part_end();
     return;
@@ -520,7 +539,7 @@ static void begin(u16 w) {
     case 0x11: need = 4; break;
     case 0x03: op_uses[w]++; set_bands(33); return;
     case 0x0E: op_uses[w]++; set_bands(16); return;
-    case 0x05: op_uses[w]++; K.placed = 0; memset(K.sizes, 0, sizeof K.sizes); return;
+    case 0x05: op_uses[w]++; K.placed = 0; memset(K.sizes, 0, sizeof K.sizes); cars_new_list(); return;
     case 0x06: op_uses[w]++; op_size_table(); return;
     default: return;                          /* unknown: consumed and ignored */
     }
