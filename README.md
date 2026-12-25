@@ -76,7 +76,6 @@ Split-screen championship for two, and VS on its own tracks for up to four. Ever
 - Redrawn title, driver setup, track briefing, workshop and results, for one or two players
 - Nine new cars with a selection screen, for you and your rivals: turning wheels, exhaust smoke, a nitro fire in each car's own color, and every paint shop color (one-player races; split screen and VS still show the original cars)
 - Car stats and levels in the one-player championship: eight stats per car, experience after every race, points to spend on your car, and rivals that level up too
-- Menu sounds
 - Redrawn roads, ground and skies, matched to each planet's weather: lava, ice, neon nights, acid rain and more
 - A new race display with a speedometer, position, damage, energy and a clean track map, in every player's view
 - HUD layout: drag, resize or hide every part of the race display, with a separate layout for one player, split screen and VS
