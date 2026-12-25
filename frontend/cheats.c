@@ -86,7 +86,9 @@ extern size_t state_mem_size(void);
 extern int state_request_mem(u8 *b, size_t n), state_load_mem(const u8 *b, size_t n, void (*loop)(void)), state_pending;
 enum { STEPS = 1200, BYTES = 128 << 20 };            /* 1200 x 3 frames = a minute, about 100 KB each */
 static u32 *now, *next, *work; static size_t words;  /* now: the newest copy; next: being taken */
-static struct { u32 *d; size_t n; } old[STEPS]; static int first, count; static size_t held_bytes;
+enum { AUX = 32 }; extern int prog_race(void *b, int max, int set);      /* the race's experience counters go back too */
+static u8 now_x[AUX], next_x[AUX];
+static struct { u32 *d; size_t n; u8 x[AUX]; } old[STEPS]; static int first, count; static size_t held_bytes;
 static int waiting, tick, on;
 
 int  rewind_on(void) { return on; }
@@ -106,13 +108,13 @@ static void push(void) {
     while (count && (count == STEPS || held_bytes + o * 4 > BYTES)) drop_first();
     u32 *d = malloc(o * 4 + 4); if (!d) return;
     memcpy(d, work, o * 4);
-    int at = (first + count) % STEPS; old[at].d = d; old[at].n = o; count++; held_bytes += o * 4;
+    int at = (first + count) % STEPS; old[at].d = d; old[at].n = o; memcpy(old[at].x, now_x, AUX); count++; held_bytes += o * 4;
 }
 static void step_back(void) {
     if (!count) return;
     int at = (first + --count) % STEPS; size_t p = 0;
     for (size_t k = 0; k < old[at].n; ) { u32 skip = old[at].d[k++], n = old[at].d[k++]; p += skip; while (n--) now[p++] ^= old[at].d[k++]; }
-    held_bytes -= old[at].n * 4; free(old[at].d); old[at].d = NULL;
+    held_bytes -= old[at].n * 4; free(old[at].d); old[at].d = NULL; memcpy(now_x, old[at].x, AUX);
 }
 
 /* at the end of every frame, last of all. When held: goes a step back and does not return (the frame loop starts anew) */
@@ -126,19 +128,19 @@ int rewind_frame(int allowed, int held, void (*loop)(void)) {
         static size_t have; if (n > have) { free(now); free(next); free(work); now = malloc(n * 4); next = malloc(n * 4); work = malloc(n * 8 + 64); have = n; }
         if (!now || !next || !work) { have = 0; return 0; }
         words = n; waiting = 0; tick = 0; count = 0;
-        if (state_request_mem((u8 *)next, words * 4)) waiting = 1; else words = 0;
+        if (state_request_mem((u8 *)next, words * 4)) { waiting = 1; prog_race(next_x, AUX, 0); } else words = 0;
         return 0;
     }
     if ((waiting == 1 || waiting == 2) && !state_pending) {                  /* a copy is ready */
         if (waiting == 2) push();
-        u32 *t = now; now = next; next = t; waiting = 3;
+        u32 *t = now; now = next; next = t; memcpy(now_x, next_x, AUX); waiting = 3;
     }
     if (held && waiting == 3) {
         if (!on) { on = 1; rl_ach_casual("rewind"); }
-        step_back(); tick = 0; jumped = 1;
+        step_back(); tick = 0; jumped = 1; prog_race(now_x, AUX, 1);
         return state_load_mem((u8 *)now, words * 4, loop);
     }
     on = 0;
-    if (waiting == 3 && ++tick >= 3 && state_request_mem((u8 *)next, words * 4)) { waiting = 2; tick = 0; }
+    if (waiting == 3 && ++tick >= 3 && state_request_mem((u8 *)next, words * 4)) { waiting = 2; tick = 0; prog_race(next_x, AUX, 0); }
     return 0;
 }

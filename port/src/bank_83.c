@@ -3763,6 +3763,7 @@ void sub_83E2D7(void) {
     A = rom16(0x86DD4D + X);
     blk(0x83E342, 222);
     ram16(0x1F30) = A;
+    if (rd_car_tune) rd_car_tune();        /* not in the original: the car's own stats (frontend/cartune.c) */
     ram16(0x1ECA) = 0;
     ram16(0x1EBA) = 0;
     ram16(0x1ECC) = 0;
@@ -4541,6 +4542,7 @@ void sub_83EA9B(void) {
     ram16(0x1EAA) = rom16(0x86DC3D + X);
     ram16(0x1EAC) = rom16(0x86DC8F + X);
     A = rom16(0x86DAF5 + X);
+    if (rd_car_gear) A = rd_car_gear(A);        /* not in the original (frontend/cartune.c) */
     ram16(0x1EA0) = A;
     blk(0x83EAC5, 40);
     RTS();
@@ -4824,7 +4826,7 @@ L_ECF6:
             blk(0x83ED3A, 236);
             wr16(0x308000, 0);
             wr16(0x308000, dp16(0x17));
-            wr16(0x308000, 0x3000);
+            wr16(0x308000, rd_energy_use);        /* 0x3000 in the original */
             rd16(0x308000);
             blk(0x83ED53, 236);
             X = rd16(0x308000);
@@ -5166,7 +5168,7 @@ L_EF6E:
             blk(0x83F0A9, 200);
             wr16(0x308000, 0);
             wr16(0x308000, logic_frames);
-            wr16(0x308000, 0x0080);
+            wr16(0x308000, rd_offroad_drag);        /* 0x0080 in the original */
             A = ram16(0x013C);
             setC(0);
             blk(0x83F0BC, 102);
@@ -6532,6 +6534,7 @@ L_FDAE:
     }
     blk(0x83FE16, 212);
     dp16(0x7C) &= 0xFFF7;
+    if (rd_crash && D == 0x0200) rd_crash();        /* not in the original (frontend/progress.c): player 1 hits something */
     X = ram16(0x1EBE);
     A = 0xFF23;
     Y = 0;
@@ -6549,6 +6552,7 @@ L_FDAE:
         setC((s16)rd16(0x308000) < 0);
         t = rd16(0x308000);
         A = (t << 1) | C_FLAG;
+        if (rd_car_hit) A = rd_car_hit(A);        /* not in the original (frontend/cartune.c) */
         t = (A + dp16(0x5A)) + ((s16)t < 0);
         setV(((u16)(~(A ^ dp16(0x5A))) & (A ^ t)) & 0x008000);
         A = t;

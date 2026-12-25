@@ -227,3 +227,9 @@ enum {
 #define A2AL7 DMACH(7,8)
 #define A2AH7 DMACH(7,9)
 #define NLTR7 DMACH(7,10)
+
+/* the player's car (frontend/cartune.c); as in the original unless something sets them */
+extern u16 (*rd_rival_top)(int, u16), (*rd_rival_acc)(int, u16); extern void (*rd_rival_bump)(int, int);
+#define RIVAL_TOP(y) (rd_rival_top ? rd_rival_top(y, ram16(0xFAD7 + (y))) : ram16(0xFAD7 + (y)))
+#define RIVAL_ACC(y) (rd_rival_acc ? rd_rival_acc(y, ram16(0xFAD9 + (y))) : ram16(0xFAD9 + (y)))
+extern void (*rd_crash)(void); extern u16 (*rd_car_hit)(u16); extern void (*rd_car_tune)(void); extern u16 (*rd_car_gear)(u16); extern u16 rd_energy_use, rd_offroad_drag;

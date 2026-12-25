@@ -5479,6 +5479,8 @@ L_F28B:
     A = pull16();
     blk(0x81F402, 210);
     ram16(0xFACB + Y) = A;
+    if (rd_crash && (X == 0 || Y == 0)) rd_crash();        /* the player (frontend/progress.c) */
+    if (rd_rival_bump) rd_rival_bump(X, Y);        /* not in the original (frontend/cartune.c) */
     ram16(0x011C) = ram16(0xFAB5 + X);
     ram16(0x011E) = ram16(0xFAB7 + X);
     A = ram16(0xFAB5 + Y);
@@ -6321,7 +6323,7 @@ void sub_81F887(void) {
     if (A != ram16(0xFAB6 + Y)) {
         blk(0x81F9B7, 224);
         ram16(0x0114) = (u16)(0 - ram16(0xFAC9 + Y));
-        t = (ram16(0xFAE9 + Y) & 0x00FF) + ram16(0xFAD7 + Y);
+        t = (ram16(0xFAE9 + Y) & 0x00FF) + RIVAL_TOP(Y);
         A = ((u16)(t) - ram16(0xFACB + Y)) - (t <= 0x00FFFF);
         cyc(0);
         setN((s16)A < 0);
@@ -6333,10 +6335,10 @@ void sub_81F887(void) {
         if (Z_FLAG) {
             blk(0x81F9D3, 74);
             A = ram16(0x0114);
-            if (A < ram16(0xFAD9 + Y)) goto L_F9DD;
+            if (A < RIVAL_ACC(Y)) goto L_F9DD;
         }
         blk(0x81F9DA, 40);
-        A = ram16(0xFAD9 + Y);
+        A = RIVAL_ACC(Y);
 L_F9DD:
         blk(0x81F9DD, 240);
         push16(A);
@@ -6401,10 +6403,10 @@ L_FA44:
     if (A == 0) {
         blk(0x81FA5B, 74);
         A = ram16(0x0114);
-        if (A < ram16(0xFAD9 + Y)) goto L_FA65;
+        if (A < RIVAL_ACC(Y)) goto L_FA65;
     }
     blk(0x81FA62, 40);
-    A = ram16(0xFAD9 + Y);
+    A = RIVAL_ACC(Y);
 L_FA65:
     blk(0x81FA65, 240);
     push16(A);

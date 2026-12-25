@@ -26,7 +26,7 @@ windres -I res res/app.rc -O coff -o build/app_res.o || goto :fail
 echo [2/3] readable C (port\src)...
 if exist build\objs.txt del build\objs.txt
 for %%f in (port\src\bank_*.c) do (
-  if not exist build\%%~nf.o gcc -O1 -w -fno-strict-aliasing -c %%f -o build\%%~nf.o || goto :fail
+  gcc -O1 -w -fno-strict-aliasing -c %%f -o build\%%~nf.o || goto :fail
   echo build/%%~nf.o>> build\objs.txt
 )
 echo [3/3] engine and front end...
@@ -40,7 +40,7 @@ for %%f in (third_party\rl_achievements\src\*.c third_party\rl_achievements\thir
 )
 if not exist build\cJSON.o gcc -O2 -w -c third_party/cJSON.c -o build/cJSON.o || goto :fail
 gcc -O2 -w -fno-strict-aliasing -mwindows -static -DTG_PUBLIC -s -I third_party -o build\tg3k-revival.exe ^
-  frontend/win32_main.c frontend/zip_rom.c frontend/features.c frontend/achieve.c frontend/cheats.c frontend/shortcut.c frontend/game_ui_stub.c ^
+  frontend/win32_main.c frontend/zip_rom.c frontend/features.c frontend/achieve.c frontend/cheats.c frontend/cartune.c frontend/progress.c frontend/uisfx.c frontend/shortcut.c frontend/game_ui_stub.c ^
   emu/cpu.c emu/bus.c emu/apu.c emu/dsp4.c emu/ppu.c emu/sdsp.c emu/hooks.c emu/fiber.c emu/savestate.c emu/playtest.c ^
   port/tg3k_port.c port/gen/gen_rt.c port/gen/gen_none.c port/src/rd_rt.c port/src/rd_register.c ^
   build/app_res.o @build/objs.txt @build/achobjs.txt build/cJSON.o -lopengl32 -lgdi32 -lwinmm -lcomdlg32 -lshell32 -lole32 -luuid -lm || goto :fail

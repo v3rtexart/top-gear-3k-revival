@@ -5,7 +5,7 @@ https://github.com/user-attachments/assets/d3eaf53d-4374-4bfc-89b6-5a34f7b2ac25
 A native PC version of the 1995 Super Nintendo racer *Top Gear 3000*: the game's own logic
 translated to readable C, running on an SNES hardware layer written from scratch. Bring your own ROM.
 
-> **Early release (0.10): expect bugs.** It's playable, but it may have glitches or crashes, and not
+> **Early release (0.11): expect bugs.** It's playable, but it may have glitches or crashes, and not
 > everything is tested: two players and VS haven't been tried with real gamepads yet.
 > Save often, and please report problems in Issues. Never attach a ROM or a save file.
 
@@ -19,10 +19,12 @@ The same frame of the same race, in both looks. You can switch at any time.
 
 ### Cars
 
-Nine cars of your choice in the enhanced look. Rivals drive them too.
+Nine cars of your choice in the enhanced look, each with its own stats. Race, level up and build your car. Rivals drive them and level up too.
 
 ![The nine cars of the enhanced look](docs/images/cars-0.10.jpg)
 ![Racing with the new cars](docs/images/race-0.10.jpg)
+![The car selection with stats](docs/images/stats-0.11.jpg)
+![Experience and points after a race](docs/images/levels-0.11.jpg)
 
 ### Stages
 
@@ -73,6 +75,8 @@ Split-screen championship for two, and VS on its own tracks for up to four. Ever
 
 - Redrawn title, driver setup, track briefing, workshop and results, for one or two players
 - Nine new cars with a selection screen, for you and your rivals: turning wheels, exhaust smoke, a nitro fire in each car's own color, and every paint shop color (one-player races; split screen and VS still show the original cars)
+- Car stats and levels in the one-player championship: eight stats per car, experience after every race, points to spend on your car, and rivals that level up too
+- Menu sounds
 - Redrawn roads, ground and skies, matched to each planet's weather: lava, ice, neon nights, acid rain and more
 - A new race display with a speedometer, position, damage, energy and a clean track map, in every player's view
 - HUD layout: drag, resize or hide every part of the race display, with a separate layout for one player, split screen and VS
@@ -183,7 +187,7 @@ Saves and settings use the same files as the release download, so you can move t
 |---|---|
 | `port/src` | the game in readable C, made by `tools/decomp.py` and checked routine by routine against the original |
 | `emu` | the SNES hardware layer: PPU, sound, DSP-4, save states, and a 65816 interpreter as a safety net |
-| `frontend` | Windows front end (`features.c`: save states, settings, remapping, tweaks; `achieve.c`: achievements, listed in `achievements.json`; `cheats.c`: cheats and rewind; `shortcut.c`: the desktop icon; `game_ui_stub.c`: stand-in for the closed interface) |
+| `frontend` | Windows front end (`features.c`: save states, settings, remapping, tweaks; `achieve.c`: achievements, listed in `achievements.json`; `cheats.c`: cheats and rewind; `cartune.c`, `progress.c`: car stats and levels, used by the enhanced look; `uisfx.c`: menu sounds; `shortcut.c`: the desktop icon; `game_ui_stub.c`: stand-in for the closed interface) |
 | `tools` | disassembler, decompiler and test tools |
 
 ## Tests

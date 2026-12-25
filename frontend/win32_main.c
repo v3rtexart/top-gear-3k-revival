@@ -43,7 +43,7 @@
 #include "achieve.h"
 #include "cheats.h"
 #include "../third_party/rl_achievements/include/rl_achievements.h"
-#define TG_VERSION "0.10.0"
+#define TG_VERSION "0.11.0"
 
 extern int sdsp_take(s16 *dst, int max);
 extern int ui_read_pixels(u32 *px, int w, int h);
@@ -87,11 +87,14 @@ static WINDOWPLACEMENT prev_place = {sizeof prev_place};
 #define NBUF 12
 #define BUF_FRAMES 1024
 static HWAVEOUT wo;
+#include "uisfx.h"
+extern void apu_idle(int cyc);
 static WAVEHDR hdr[NBUF];
 static s16 abuf[NBUF][BUF_FRAMES * 2];
 static int audio_ok;
 
 static void audio_init(void) {
+    if (audio_ok) return;
     WAVEFORMATEX wf = {0};
     wf.wFormatTag = WAVE_FORMAT_PCM; wf.nChannels = 2; wf.nSamplesPerSec = 32000;
     wf.wBitsPerSample = 16; wf.nBlockAlign = 4; wf.nAvgBytesPerSec = 32000 * 4;
@@ -110,6 +113,7 @@ static void audio_pump(int discard) {
         if (i == NBUF) return;
         int n = sdsp_take(abuf[i], BUF_FRAMES);
         if (n == 0) return;
+        uisfx_mix(abuf[i], n);
         if (volume < 0.999f || volume > 1.001f) for (int k = 0; k < n * 2; k++) {        /* saturate: a volume above 1 (hand-edited ini) must not wrap */
             float v = abuf[i][k] * volume; abuf[i][k] = (s16)(v > 32767.0f ? 32767 : v < -32768.0f ? -32768 : v); }
         if (hdr[i].dwFlags & WHDR_PREPARED) waveOutUnprepareHeader(wo, &hdr[i], sizeof hdr[i]);
@@ -117,6 +121,21 @@ static void audio_pump(int discard) {
         waveOutPrepareHeader(wo, &hdr[i], sizeof hdr[i]);
         waveOutWrite(wo, &hdr[i], sizeof hdr[i]);
         if (n < BUF_FRAMES) return;
+    }
+}
+
+/* a menu holds the game: its music alone goes on (uisfx_menu 2), or silence with the menu's own sounds in it */
+static void audio_menu(void) {
+    if (!audio_ok || muted || volume <= 0.001f || (uisfx_menu != 2 && !uisfx_active())) { sdsp_discard(); return; }
+    while (queued() < 4) {
+        if (uisfx_menu == 2) { apu_idle(!uisfx_kept); uisfx_kept = 1; audio_pump(0); if (!queued()) return; continue; }
+        int i; for (i = 0; i < NBUF; i++) if (hdr[i].dwFlags & WHDR_DONE) break;
+        if (i == NBUF) return;
+        memset(abuf[i], 0, 533 * 4); uisfx_mix(abuf[i], 533);
+        for (int k = 0; k < 533 * 2; k++) abuf[i][k] = (s16)(abuf[i][k] * (volume > 1 ? 1 : volume));
+        if (hdr[i].dwFlags & WHDR_PREPARED) waveOutUnprepareHeader(wo, &hdr[i], sizeof hdr[i]);
+        hdr[i].lpData = (LPSTR)abuf[i]; hdr[i].dwBufferLength = 533 * 4; hdr[i].dwFlags = 0;
+        waveOutPrepareHeader(wo, &hdr[i], sizeof hdr[i]); waveOutWrite(wo, &hdr[i], sizeof hdr[i]);
     }
 }
 
@@ -421,7 +440,7 @@ static void pf_wait(void) {
         long ms = (long)(left * 1000 / freq.QuadPart);
         if (ms > 1) Sleep((DWORD)(ms - 1));
     }
-    audio_pump(1);
+    if (uisfx_menu) audio_menu(); else audio_pump(1);
 }
 static void pf_size(int *w, int *h) { RECT r; GetClientRect(hwnd, &r); *w = r.right > 0 ? r.right : 1; *h = r.bottom > 0 ? r.bottom : 1; }
 static void pf_apply(const char *k) {
@@ -790,7 +809,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show) {
         use_gl = gui_init(ui_root, gl_getproc, &pf);
         if (!use_gl && !quiet && !gui_is_stub) MessageBoxA(hwnd, "The shader UI could not start (ui folder missing or OpenGL 3.3 unavailable).\nRunning without menus.", APP, MB_ICONWARNING);
     }
-    if (!selftest_frames) ach_init(save_dir, TG_VERSION, ach_setting, ach_line);
+    if (!selftest_frames) { extern void prog_init(void); ach_init(save_dir, TG_VERSION, ach_setting, ach_line); prog_init(); }
     if (can_launch && !use_gl) { extern void shortcut_offer(const char *); shortcut_offer(data); }
     if (rom_later && !use_gl) { if (!ask_for_rom(data)) return 1; rom_later = 0; }
     /* the start window: look, display, game options, ROM. Skipped when a launcher passed the ROM or the
@@ -798,6 +817,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show) {
     if (use_gl && can_launch && (rom_later || gui_get("launcher") > 0 || (GetAsyncKeyState(VK_SHIFT) & 0x8000))) {
         rom_ready = !rom_later; snprintf(rom_dir, sizeof rom_dir, "%s", data);
         in_launcher = 1; pad_init(); wide_on = 1; scale = 3; resize_window(); ShowWindow(hwnd, show); SetForegroundWindow(hwnd);
+        audio_init();                            /* the start window has sounds too */
         gui_launcher();
         in_launcher = 0; next_frame.QuadPart = 0;
         if (!rom_ready) { if (!ask_for_rom(data)) return 1; }        /* only if the start window itself failed */

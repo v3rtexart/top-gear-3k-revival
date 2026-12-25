@@ -121,7 +121,7 @@ static int state_layout_ok(const Header *h, const u8 *payload) {
 /* A few bytes of the front end's own behind each save (frontend/achieve.c). They follow the picture, where
    builds that do not know them never look. */
 #define EXTRA_MAGIC "TG3KEXT1"
-#define EXTRA_MAX 256
+#define EXTRA_MAX 1024
 int (*state_extra_save)(u8 *buf, int max);
 void (*state_extra_load)(const u8 *buf, int n);          /* n = 0: the save has none */
 

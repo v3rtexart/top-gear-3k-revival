@@ -333,6 +333,38 @@ void apu_sync(void) {
     }
 }
 
+/* The sound chip alone, with the rest of the machine standing still (a menu is open): the music goes on.
+   Its clock is put back afterwards, so for the game no time has passed. */
+static void spc_run(u64 t) {
+    while (spc_cycles < t) {
+        u64 before = spc_cycles;
+        if (running && !sleeping) step(); else spc_cycles = t;
+        timers_tick((int)(spc_cycles - before));
+        while (spc_cycles >= dsp_next) { sdsp_sample(); dsp_next += 32; }
+    }
+}
+/* wait as the game does until the sound program raises or drops bit 7 of port 0; gives up after 20 ms */
+static int spc_wait(int up) { for (int i = 0; i < 2000; i++) { if ((S.apu_out[0] >> 7) == up) return 1; spc_run(spc_cycles + 10); } return 0; }
+/* The sound program plays one step and then waits for the game's word, which comes with every picture (SoundSendCommands,
+   $86:DFFB). This is that word without any new effect; what the game had ready stays for later. */
+static void spc_word(int vol) {
+    const u8 *w = S.wram; u8 *in = cpu_to_spc;
+    if (!running || !(w[0x46E] & 0x80) || S.apu_out[1] != 0x77) return;
+    in[1] = (u8)vol; in[2] = w[0x45D]; in[3] = 0xFF; in[0] = w[0x45B] | 0x80;      if (!spc_wait(1)) goto out;
+    in[1] = w[0x461]; in[2] = w[0x45E]; in[3] = w[0x460]; in[0] = w[0x462] & 0x7F;  if (!spc_wait(0)) goto out;
+    in[1] = w[0x464]; in[2] = w[0x467]; in[3] = w[0x466]; in[0] = 0x80;             if (!spc_wait(1)) goto out;
+    in[1] = w[0x469]; in[2] = w[0x46C]; in[3] = w[0x46B]; in[0] = 0;                spc_wait(0);
+out:;
+}
+/* one picture's time; first: the menu has just opened. A volume the game was fading comes up to full */
+void apu_idle(int first) {
+    static int vol; u64 t0 = spc_cycles;
+    if (first) vol = S.wram[0x45C] & 0x7F;
+    vol = vol + 3 > 0x7F ? 0x7F : vol + 3;
+    spc_word(vol); if (spc_cycles < t0 + 533 * 32) spc_run(t0 + 533 * 32);
+    u64 d = spc_cycles - t0; spc_cycles -= d; dsp_next -= d;
+}
+
 void apu_reset(void) {
     memset(aram, 0, sizeof aram); S.apu_out[0] = 0xAA; S.apu_out[1] = 0xBB; S.apu_out[2] = S.apu_out[3] = 0;
     ipl_state = 0; running = 0; spc_cycles = 0; ctrl = 0x80;

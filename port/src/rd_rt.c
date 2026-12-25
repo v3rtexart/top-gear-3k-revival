@@ -10,6 +10,8 @@ extern void (*gen_lookup_exact(u32 a))(void);
 extern int rd_sandbox;
 extern void rd_events(void), rd_interrupts_at(u32 pc), rd_wai(void);
 static void rd_log(const char *why, u32 a, u32 b);
+u16 (*rd_rival_top)(int, u16), (*rd_rival_acc)(int, u16); void (*rd_rival_bump)(int, int);      /* the computer's cars */
+void (*rd_crash)(void); u16 (*rd_car_hit)(u16); void (*rd_car_tune)(void); u16 (*rd_car_gear)(u16); u16 rd_energy_use = 0x3000, rd_offroad_drag = 0x80;      /* the player's car (frontend/cartune.c) */
 u32 rd_cur_pc;                 /* address of the current block (for interruptible block moves) */
 
 /* Charge n master cycles. Time advances in small steps so every scanline's
